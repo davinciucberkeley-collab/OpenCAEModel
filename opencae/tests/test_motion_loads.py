@@ -374,16 +374,42 @@ def test_engine_end_to_end_if_available(plain):
     assert rep.kind in ("ok", "info"), rep.text
 
 
+def _execute_with_timeout(eng, line, seconds=600):
+    """Engine.execute in a thread: a deadlock on the (non re-entrant) solver lock fails the test, not the run."""
+    import threading
+    box = {}
+    th = threading.Thread(target=lambda: box.setdefault("rep", eng.execute(line)), daemon=True)
+    th.start()
+    th.join(seconds)
+    assert not th.is_alive(), f"'{line}' did not return within {seconds} s (solver-lock deadlock?)"
+    return box["rep"]
+
+
 @pytest.mark.solver
 def test_engine_run_structural_on_assembly_at_peak(tmp_path):
-    """End to end through E1's Engine.execute on a fresh copy of the gripper (motion study run on demand)."""
+    """End to end through E1's Engine.execute on a fresh copy of the gripper (motion study run on demand). The
+    runner holds the solver lock for the job; the solves inside must not take it again (no deadlock)."""
     eng_mod = pytest.importorskip("opencae.engine.engine", reason="E1's Engine is not built yet")
     s = Session()
     s.open(copy_example(tmp_path))
     eng = eng_mod.Engine(session=s)
-    rep = eng.execute('run structural on assembly with motion loads at peak study="C - static hold with fingertip load"')
+    rep = _execute_with_timeout(
+        eng, 'run structural on assembly with motion loads at peak study="C - static hold with fingertip load"')
     print("\n" + rep.plain())
     assert rep.kind == "ok", rep.text
+    assert rep.job and rep.job["status"] == "done"  # it ran as a runner job (lock held by the runner)
     assert sorted(r[0] for r in rep.table.rows) == ["Left finger", "Palm", "Right finger"]
     assert all(r[5] < 2.0 for r in rep.table.rows)
     assert len(rep.data["studies"]) == 3
+
+
+@pytest.mark.solver
+def test_engine_motor_impact(motor):
+    eng_mod = pytest.importorskip("opencae.engine.engine", reason="E1's Engine is not built yet")
+    s, C, res, kind = motor
+    eng = eng_mod.Engine(session=s)
+    rep = _execute_with_timeout(eng, 'motor impact study="C - static hold with fingertip load"')
+    print("\n" + rep.plain())
+    assert rep.kind == "ok", rep.text
+    assert rep.job and rep.job["status"] == "done"
+    assert abs(rep.data["delta_max_von_mises_MPa"]) > 1e-3

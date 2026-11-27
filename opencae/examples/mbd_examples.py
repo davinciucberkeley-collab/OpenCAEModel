@@ -64,6 +64,13 @@ GRIPPER_MOTOR = dict(
     command_torque_Nm=2.0,  # study B: more than the stall torque at the output (1.4 N m): the motor limits it
     b_duration_s=0.06, b_dt_s=2e-5,
     a_ramp_s=0.1, a_time_s=0.5,  # study A: trapezoidal speed profile, closing angle reached at a_time_s
+    # pin joints (mm): each finger root is a half-disc eye (radius eye_r, y <= 0, full finger width b) with a pin
+    # bore (radius pin_r) on the pivot axis; the palm is set back (front face y = -setback) and carries a clevis per
+    # pivot: two lugs (thickness lug_t, gap lug_gap to the finger, rounded end radius lug_r) with coaxial pin bores;
+    # the motor can stands on a flange (radius flange_r, thickness flange_t) on the palm top, coaxial with the left
+    # pivot, with n_bolts bolt holes (radius bolt_r on the circle bolt_pcd_r).
+    eye_r=4.0, pin_r=1.5, setback=6.0, lug_r=6.0, lug_t=4.5, lug_gap=0.5,
+    flange_r=13.0, flange_t=3.0, bolt_r=1.2, bolt_pcd_r=9.0, n_bolts=4,
 )
 
 TRANSMISSION_NOTE = ("Ideal transmission: q_right = ratio x q_left (ratio -1: mirror motion). The coupling is "
@@ -139,6 +146,39 @@ def _body(s: Session, name: str, shape: str, params: dict, material: str, ground
     s.project.assembly.components.append(comp)
     s.project.assembly.bodies.append(rb)
     return f, rb
+
+
+def _solid_body(s: Session, name: str, parts: list, cuts: list, material: str, grounded: bool = False):
+    """A body made by booleans of primitives: union of ``parts`` minus ``cuts`` (each ``(shape, params)``; the
+    pseudo-shape ``"eye"`` is a cylinder minus ``params["cut"]``, i.e. a half-disc)."""
+    def prim(shape, params, label):
+        if shape == "eye":
+            prm = {k: v for k, v in params.items() if k != "cut"}
+            f = s.add_feature(Feature("primitive", {"shape": "cylinder", **prm}), label)
+            c = prim(*params["cut"], label + " cut")
+            s.add_feature(Feature("boolean", {"target": f.id, "tool": c.id, "op": "subtract"}))
+            return f
+        return s.add_feature(Feature("primitive", {"shape": shape, **params}), label)
+
+    base = prim(*parts[0], name)
+    for k, (shape, prm) in enumerate(parts[1:]):
+        tool = prim(shape, prm, f"{name} part {k + 2}")
+        s.add_feature(Feature("boolean", {"target": base.id, "tool": tool.id, "op": "union"}))
+    for k, (shape, prm) in enumerate(cuts):
+        tool = prim(shape, prm, f"{name} cut {k + 1}")
+        s.add_feature(Feature("boolean", {"target": base.id, "tool": tool.id, "op": "subtract"}))
+    for fid in [f for f in list(s.project.geometry.body_names) if f != base.id and f not in s.bodies]:
+        s.project.geometry.body_names.pop(fid, None)
+    s.project.geometry.body_names[base.id] = name
+    s.regenerate()
+    if base.id in s.regen.errors:
+        raise RuntimeError(f"{name}: {s.regen.errors[base.id]}")
+    s.project.assign_material(base.id, material)
+    comp = Component(name=name, body_id=base.id, source="primitives and booleans")
+    rb = RigidBody(name=name, component_ids=[comp.id], grounded=grounded)
+    s.project.assembly.components.append(comp)
+    s.project.assembly.bodies.append(rb)
+    return base, rb
 
 
 def _mbd_study(s: Session, name: str, first: bool, notes: str, settings: MBDSettings):
@@ -283,14 +323,33 @@ def build_gripper_motor(directory: Path = DEFAULT_OUT, name: str = "gripper_moto
         f"{gm['gear_ratio']:g}:1 at {gm['efficiency']:g} efficiency, rotor inertia {gm['rotor_inertia_kgm2']:g} "
         "kg m^2. Study A: prescribed closing. B: torque command above the stall torque (motor-limited). "
         "C: static hold with fingertip loads.")
-    _, palm = _body(s, "Palm", "box", {"dx": px, "dy": py, "dz": pz, "position": [-px / 2, -py, -pz / 2]},
-                    g["material"], grounded=True)
+    er, pr, sb, lr, lt, lg = gm["eye_r"], gm["pin_r"], gm["setback"], gm["lug_r"], gm["lug_t"], gm["lug_gap"]
+    fr, ft = gm["flange_r"], gm["flange_t"]
+    # palm: set-back box + a clevis (two lugs with pin bores) per pivot + the motor flange with bolt holes
+    palm_parts = [("box", {"dx": px, "dy": py, "dz": pz, "position": [-px / 2, -py - sb, -pz / 2]})]
+    for x0 in (-p, p):
+        for z0 in (b / 2 + lg, -b / 2 - lg - lt):  # upper lug, lower lug
+            palm_parts += [("box", {"dx": 2 * lr, "dy": sb, "dz": lt, "position": [x0 - lr, -sb, z0]}),
+                           ("cylinder", {"radius": lr, "height": lt, "position": [x0, 0.0, z0]})]
+    palm_parts.append(("cylinder", {"radius": fr, "height": ft, "position": [-p, 0.0, pz / 2]}))
+    palm_cuts = [("cylinder", {"radius": pr, "height": pz, "position": [x0, 0.0, -pz / 2]}) for x0 in (-p, p)]
+    for k in range(gm["n_bolts"]):
+        a = 2 * math.pi * (k + 0.5) / gm["n_bolts"]
+        palm_cuts.append(("cylinder", {"radius": gm["bolt_r"], "height": ft,
+                                       "position": [-p + gm["bolt_pcd_r"] * math.cos(a),
+                                                    gm["bolt_pcd_r"] * math.sin(a), pz / 2]}))
+    _, palm = _solid_body(s, "Palm", palm_parts, palm_cuts, g["material"], grounded=True)
     motor_f, _ = _body(s, "Motor", "cylinder", {"radius": gm["radius"], "height": gm["height"],
-                                                "position": [-p, 0.0, pz / 2]}, gm["material"])
-    _, left = _body(s, "Left finger", "box", {"dx": h, "dy": L, "dz": b, "position": [-p - h / 2, 0, -b / 2]},
-                    g["material"])
-    _, right = _body(s, "Right finger", "box", {"dx": h, "dy": L, "dz": b, "position": [p - h / 2, 0, -b / 2]},
-                     g["material"])
+                                                "position": [-p, 0.0, pz / 2 + ft]}, gm["material"])
+
+    def finger(name, x0):  # box + half-disc eye (y <= 0) - pin bore, all on the pivot axis
+        eye_cut = ("box", {"dx": 2 * er + 2, "dy": er + 1, "dz": b + 2, "position": [x0 - er - 1, 0.0, -b / 2 - 1]})
+        return _solid_body(s, name, [("box", {"dx": h, "dy": L, "dz": b, "position": [x0 - h / 2, 0, -b / 2]}),
+                                     ("eye", {"radius": er, "height": b, "position": [x0, 0.0, -b / 2],
+                                              "cut": eye_cut})],
+                           [("cylinder", {"radius": pr, "height": b, "position": [x0, 0.0, -b / 2]})], g["material"])
+    _, left = finger("Left finger", -p)
+    _, right = finger("Right finger", p)
     asm: Assembly = s.project.assembly
     problems = update_body_masses(s.project, bodies=s.bodies)
     assert not problems, problems

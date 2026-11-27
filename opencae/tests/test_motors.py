@@ -28,6 +28,11 @@ RHO = 2700.0  # mat_al6061 (library)
 L, b, h = G["L"] * 1e-3, G["b"] * 1e-3, G["h"] * 1e-3
 M_FINGER = RHO * L * b * h
 I_PIVOT = M_FINGER * (h ** 2 + L ** 2) / 12 + M_FINGER * (L / 2) ** 2
+# the example's fingers also have a pin joint at the root: a half-disc eye (radius Re, width b, y <= 0, no overlap
+# with the box) and a full pin bore (radius rp) on the pivot axis, so about the pivot:
+# I_p = I_box + m_eye Re^2 / 2 - m_bore rp^2 / 2, m_eye = rho pi Re^2 b / 2, m_bore = rho pi rp^2 b
+RE, RP = GM["eye_r"] * 1e-3, GM["pin_r"] * 1e-3
+I_PIVOT += RHO * math.pi * RE ** 2 * b / 2 * RE ** 2 / 2 - RHO * math.pi * RP ** 2 * b * RP ** 2 / 2
 N, ETA = GM["gear_ratio"], GM["efficiency"]
 T_OUT = GM["stall_torque_Nm"] * N * ETA                   # stall torque at the output
 W_OUT = GM["no_load_speed_rpm"] * 2 * math.pi / 60 / N    # no-load speed at the output (rad/s)

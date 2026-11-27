@@ -663,10 +663,37 @@ def analyse(project, study, result, points: Optional[list] = None, session=None,
                                           "unit": "N" if K.joints[d["joint"]]["kind"] == "prismatic" else "N m",
                                           "mode": d["mode"]}
     rep["driver_effort"] = eff
+    rep["motors"] = _motor_summary(project, result, name_of_joint)
     rep["explanation"], rep["explanation_numbers"] = explain(rep)
     if save and getattr(result, "path", None):
         save_report(rep, Path(result.path))
     return rep
+
+
+def _motor_summary(project, result, name_of_joint: dict) -> list:
+    """One entry per motor of the assembly that drives a joint of this result: the motor check of
+    ``opencae.assembly.motors`` (torque needed against the torque-speed line), reduced to numbers."""
+    out = []
+    try:
+        from opencae.assembly.motors import VERIFIED_STATUS, motor_check
+    except Exception:  # noqa: BLE001 - motors are optional
+        return out
+    for m in getattr(project.assembly, "motors", []) or []:
+        if m.joint not in name_of_joint or m.joint not in getattr(result, "joint_effort", {}):
+            continue
+        rec = {"motor": m.name, "joint": name_of_joint[m.joint], "joint_id": m.joint, "checked": False}
+        try:
+            c = motor_check(m, result)
+            stat = m.values_status or {}
+            rec.update({"checked": True, "required_peak_Nm": float(c["required_peak_Nm"]),
+                        "at_time_s": float(c["at_time_s"]), "available_Nm": float(c["available_Nm"]),
+                        "margin_pct": None if c.get("margin") is None else float(c["margin"]) * 100.0,
+                        "ok": bool(c["ok"]),
+                        "verified": all(stat.get(k) in VERIFIED_STATUS for k in ("stall_torque_Nm", "no_load_speed_rpm"))})
+        except Exception as exc:  # noqa: BLE001 - say why there is no check, never hide it
+            rec["error"] = str(exc)
+        out.append(rec)
+    return out
 
 
 # ================================================================================================== explanation
@@ -837,6 +864,22 @@ def explain(rep: dict) -> tuple:
         else:
             S.append(f"The {name} needs a peak {what} of {peak}{_u(e['unit'])} at t = "
                      f"{W.n(f'driver_effort.{name}.t', e['t'], 's')} s (inverse dynamics of the prescribed motion).")
+    # motors (M1): which joint a motor drives and whether it is strong enough
+    for k, m in enumerate(rep.get("motors", [])):
+        if not m.get("checked"):
+            S.append(f"The motor {m['motor']} drives the {m['joint']}; its check could not be made"
+                     + (f" ({m['error']})." if m.get("error") else "."))
+            continue
+        tail = ""
+        if m["margin_pct"] is not None and m["ok"]:
+            tail = f" (margin {W.n(f'motors.{k}.margin_pct', m['margin_pct'], '%')} %)"
+        S.append(f"The motor {m['motor']} drives the {m['joint']}: the largest torque needed is "
+                 f"{W.n(f'motors.{k}.required_peak_Nm', m['required_peak_Nm'], 'N m')}{_u('N m')} at t = "
+                 f"{W.n(f'motors.{k}.at_time_s', m['at_time_s'], 's')} s, where it can give "
+                 f"{W.n(f'motors.{k}.available_Nm', m['available_Nm'], 'N m')}{_u('N m')}{tail}; "
+                 + ("it is strong enough" if m["ok"] else "it is NOT strong enough")
+                 + ("." if m["verified"] else ", but its ratings are estimates or assumed values, so this is not a "
+                    "verified result."))
     return S, W.numbers
 
 

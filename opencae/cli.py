@@ -367,6 +367,83 @@ def cmd_doctor(args) -> int:
     return EXIT_OK
 
 
+# ------------------------------------------------------------------------------------------------ command engine
+def _engine(args):
+    """The 2.0 command engine on the project given with --project (or an empty project). Progress goes to stderr."""
+    from opencae.app.session import Session
+    from opencae.engine.engine import Engine
+    from opencae.engine.runner import HeadlessRunner
+    session = Session()
+    if args.project:
+        path = Path(args.project)
+        if not path.exists():
+            raise BadInput(f"project file not found: {path}")
+        try:
+            session.open(path)
+        except Exception as e:  # noqa: BLE001 - an unreadable project is bad input, in plain words
+            raise BadInput(f"could not open {path}: {e}")
+    return Engine(session, assume=args.assume, runner=HeadlessRunner(on_say=_err))
+
+
+def _reply_exit(reply) -> int:
+    """0 fine; 1 a mesher/solver command failed; 2 the command was not understood, lacked an input or asked."""
+    if reply.ok or reply.kind == "warn":
+        return EXIT_OK
+    from opencae.engine.core import REGISTRY
+    cmd = REGISTRY.get(reply.data.get("command", ""))
+    heavy = cmd is not None and cmd.heavy and reply.kind == "err" and "missing" not in reply.data
+    return EXIT_SOLVER if heavy and reply.job is not None else EXIT_BAD
+
+
+def _save_after(args, eng, out: dict) -> None:
+    if not args.save:
+        return
+    if eng.session.path is None:
+        raise BadInput("--save needs --project <file.ocae> (or use the command: save as <file>)")
+    out["saved"] = str(eng.session.save())
+
+
+def cmd_do(args) -> int:
+    """``opencae do "<command>" ["<command>" ...]``: run console commands headless, in order."""
+    eng = _engine(args)
+    replies = []
+    for line in args.command:
+        rep = eng.execute(line)
+        replies.append(rep)
+        if not rep.ok and rep.kind != "warn":
+            break
+    code = max(_reply_exit(r) for r in replies)
+    out = replies[0].to_dict() if len(args.command) == 1 else \
+        {"replies": [r.to_dict() for r in replies], "ok": code == EXIT_OK}
+    out["exit"] = code
+    _save_after(args, eng, out)
+    _emit(args, out, lambda o: print("\n\n".join(r.plain() for r in replies)
+                                    + (f"\nSaved {o['saved']}" if o.get("saved") else "")))
+    return code
+
+
+def cmd_script(args) -> int:
+    """``opencae script file.ocmd``: run a command script (one command per line, # comments)."""
+    path = Path(args.file)
+    if not path.exists():
+        raise BadInput(f"script not found: {path}")
+    eng = _engine(args)
+    replies = eng.execute_script(path.read_text(encoding="utf-8"), stop_on_error=not args.keep_going)
+    code = max([_reply_exit(r) for r in replies] or [EXIT_OK])
+    out = {"script": str(path), "replies": [r.to_dict() for r in replies], "ok": code == EXIT_OK, "exit": code,
+           "assumptions": [a.to_dict() for a in eng.ledger.items]}
+    _save_after(args, eng, out)
+
+    def human(o):
+        for r in replies:
+            print(f"> {r.data.get('line', '')}")
+            print(r.plain())
+        if o.get("saved"):
+            print(f"Saved {o['saved']}")
+    _emit(args, out, human)
+    return code
+
+
 # ------------------------------------------------------------------------------------------------ main
 class _Parser(argparse.ArgumentParser):
     """Argument errors exit 2 and, with --json on the command line, print ``{"error": ...}`` on stdout."""
@@ -438,6 +515,26 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--yes", action="store_true", help="really download it (without this only the plan is shown)")
     common(p, False)
     p.set_defaults(fn=cmd_setup)
+
+    def engine_opts(p):
+        p.add_argument("--project", default="", help="project file (.ocae) to work on (default: an empty project)")
+        p.add_argument("--assume", default="auto", choices=["auto", "ask", "off"],
+                       help="missing inputs: auto = assume the documented default and list it; ask = stop with a "
+                            "question; off = stop and name the input")
+        p.add_argument("--save", action="store_true", help="save the project afterwards (needs --project)")
+        common(p, False)
+
+    p = sub.add_parser("do", help='run console commands headless: opencae do "run structural on palm" '
+                                  "--project gripper.ocae")
+    p.add_argument("command", nargs="+", help="one or more commands (quote each); they run in order")
+    engine_opts(p)
+    p.set_defaults(fn=cmd_do)
+
+    p = sub.add_parser("script", help="run a command script (one command per line, # comments)")
+    p.add_argument("file", help="script file, e.g. check.ocmd")
+    p.add_argument("--keep-going", action="store_true", help="do not stop at the first error or question")
+    engine_opts(p)
+    p.set_defaults(fn=cmd_script)
 
     p = sub.add_parser("doctor", help="check which solvers and libraries are available")
     common(p, False)

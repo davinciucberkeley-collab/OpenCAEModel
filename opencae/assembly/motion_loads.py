@@ -145,12 +145,15 @@ def _cylinder_axis(body, index):
         from OCP.BRepAdaptor import BRepAdaptor_Surface
         from OCP.GeomAbs import GeomAbs_Cylinder
         from opencae.geometry.occ_kernel import faces_of
-        s = BRepAdaptor_Surface(faces_of(body.shape)[index])
+        from OCP.TopAbs import TopAbs_REVERSED
+        face = faces_of(body.shape)[index]
+        s = BRepAdaptor_Surface(face)
         if s.GetType() != GeomAbs_Cylinder:
             return None
         ax = s.Cylinder().Axis()
         loc, d = ax.Location(), ax.Direction()
-        return np.array([loc.X(), loc.Y(), loc.Z()]), _unit([d.X(), d.Y(), d.Z()])
+        concave = face.Orientation() == TopAbs_REVERSED  # a bore (hole), not a boss / rounded end
+        return np.array([loc.X(), loc.Y(), loc.Z()]), _unit([d.X(), d.Y(), d.Z()]), bool(concave)
     except Exception:  # noqa: BLE001 - no OCC shape: treated as not cylindrical
         return None
 
@@ -162,7 +165,7 @@ def _face_entry(gid, body, index, why) -> dict:
 
 
 def _coaxial_faces(geo, point, axis) -> list:
-    out = []
+    bores, other = [], []
     for gid, body in geo.items():
         tol = 1e-6 * max(body.size, 1.0)
         for f in body.faces:
@@ -171,11 +174,13 @@ def _coaxial_faces(geo, point, axis) -> list:
             ca = _cylinder_axis(body, f.index)
             if ca is None:
                 continue
-            c, d = ca
+            c, d, concave = ca
             r = point - c
             if np.linalg.norm(np.cross(d, axis)) < 1e-6 and np.linalg.norm(r - (r @ d) * d) <= tol:
-                out.append(_face_entry(gid, body, f.index, "cylindrical face coaxial with the joint axis"))
-    return out
+                (bores if concave else other).append(_face_entry(
+                    gid, body, f.index, "bore coaxial with the joint axis" if concave
+                    else "cylindrical face coaxial with the joint axis"))
+    return bores or other  # a pin bears in its bore; an outer rounded end only when there is no bore
 
 
 def _nearest_faces(geo, point, why="face nearest the point of action") -> list:
@@ -436,7 +441,11 @@ def load_cases(project, mbd_study, result=None, time="peak", components="all", *
                               + ("its coaxial cylindrical faces" if sup_faces and "coaxial" in sup_faces[0]["why"]
                                  else "the faces nearest its origin")
                               + "; carries the full transmitted wrench"}
-            if not (sup_faces and "coaxial" in sup_faces[0]["why"]):
+            if sup_faces and "coaxial" in sup_faces[0]["why"]:
+                idealisations.append(f"the support at '{pj.name}' fixes its bore all round (a rigid pin bonded in "
+                                     "the bore; a real pin bears on the loaded side only, which raises the local "
+                                     "bearing stress)")
+            else:
                 idealisations.append(f"the support at '{pj.name}' clamps the whole of face "
                                      + ", ".join(str(f["index"] + 1) for f in sup_faces)
                                      + " (no hinge pin or bore in the geometry): stresses next to it are those of a "
@@ -485,7 +494,10 @@ def load_cases(project, mbd_study, result=None, time="peak", components="all", *
                 warnings.append(f"'{j.name}' is coupled: the transmission torque along its axis is carried at "
                                 "its joint faces")
             add_load(name, "child joint", jp, Fa, Ma, faces, joint=j.name, joint_id=j.id)
-            if not (faces and "coaxial" in faces[0]["why"]):
+            if faces and "coaxial" in faces[0]["why"]:
+                idealisations.append(f"the load of joint '{j.name}' is a uniform traction over its bore(s) plus "
+                                     "the moment of the offset (statically exact; pin contact pressure not modelled)")
+            else:
                 idealisations.append(_spread_note(rb.name, f"the load of joint '{j.name}'", faces))
 
         # ---- applied loads ----
@@ -784,7 +796,9 @@ def _fea_equilibrium(session, case) -> dict:
 def solve_study(session, study, progress: Optional[Callable[[str], None]] = None, lock: bool = True) -> dict:
     """Mesh and solve one motion-load study (CalculiX), then evaluate it: max von Mises, safety factor vs yield,
     max displacement, FEA-vs-motion equilibrium. The evaluation is stored in ``study.transfer["fea"]`` and
-    returned. A solver failure is reported (``status`` "failed" + the reason), never hidden."""
+    returned. A solver failure is reported (``status`` "failed" + the reason), never hidden.
+    ``lock``: take ``solver_lock`` around mesh + solve. Pass False when the caller already holds it (the engine's
+    runner holds it for the whole job; the lock is not re-entrant, so taking it twice would wait forever)."""
     case = study.transfer.get("case") or {}
     prev = session.project.active_study
     out = {"study": study.name, "study_id": study.id, "status": "failed", "why": ""}
@@ -837,7 +851,8 @@ def solve_study(session, study, progress: Optional[Callable[[str], None]] = None
             pass
 
 
-def assembly_report(project, session, studies, solve: bool = True, assumption_ids: Optional[dict] = None):
+def assembly_report(project, session, studies, solve: bool = True, assumption_ids: Optional[dict] = None,
+                    lock: bool = True):
     """Per-component table (``opencae.engine.core.Table``): component, load case, max von Mises (MPa), safety
     factor vs yield, max displacement (mm), equilibrium residual (%), status, assumptions. Unsolved studies are
     solved first (``solve=True``). ``assumption_ids``: {study id: "A1, A3"} from the command layer's ledger."""
@@ -846,7 +861,7 @@ def assembly_report(project, session, studies, solve: bool = True, assumption_id
     for st in studies:
         fea = st.transfer.get("fea")
         if fea is None and solve:
-            fea = solve_study(session, st)
+            fea = solve_study(session, st, lock=lock)
         fea = fea or {"status": "not solved"}
         case = st.transfer.get("case", {})
         ass = (assumption_ids or {}).get(st.id) or "; ".join(case.get("assumptions", [])) or "none"
@@ -858,7 +873,8 @@ def assembly_report(project, session, studies, solve: bool = True, assumption_id
 
 
 # ------------------------------------------------------------------------------------------------ motor impact
-def motor_impact(project, session, mbd_study, result=None, time="peak", motor=None, *, data_dir=None) -> dict:
+def motor_impact(project, session, mbd_study, result=None, time="peak", motor=None, *, data_dir=None,
+                 lock: bool = True) -> dict:
     """The stator body's load case with and without the motor system (its reaction torque and its mass), both
     solved: delta of max von Mises stress and max displacement on the stator body. Without a motor in the assembly
     nothing is solved and the deltas are 0 (``motor_present`` False)."""
@@ -880,9 +896,8 @@ def motor_impact(project, session, mbd_study, result=None, time="peak", motor=No
     res = _load_result(mbd_study, result, data_dir if data_dir is not None else session.data_dir)
     (w,) = load_cases(project, mbd_study, res, time, [stator], bodies=session.bodies, include_motor=True)
     (wo,) = load_cases(project, mbd_study, res, w["time_s"], [stator], bodies=session.bodies, include_motor=False)
-    wo["label"] += ""  # same instant as the case with the motor
     sw, swo = make_studies(project, session, [w, wo])
-    a, b = solve_study(session, sw), solve_study(session, swo)
+    a, b = solve_study(session, sw, lock=lock), solve_study(session, swo, lock=lock)
     for r in (a, b):
         if r["status"] == "failed":
             raise MotionLoadsError(f"the structural solve of '{r['study']}' failed: {r['why']}")

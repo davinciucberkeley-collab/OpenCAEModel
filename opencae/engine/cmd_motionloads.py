@@ -181,7 +181,7 @@ def _fmt(v, nd=4):
 def run_structural_motion_cmd(ctx, args, opts):
     mstudy = _pick_study(ctx, opts)
     res, ran = _result(ctx, mstudy)
-    when = _parse_when(ctx, args.get("when"))
+    when = _parse_when(ctx, args.get("when") or args.get("time"))
     comps = _components(ctx, args.get("target"))
     mats = _ensure_materials(ctx, mstudy, comps)
     cases = _cases(ctx, mstudy, res, when, comps)
@@ -191,23 +191,45 @@ def run_structural_motion_cmd(ctx, args, opts):
         studies = ml.make_studies(ctx.project, ctx.session, cases, mesh_divisions=int(opts.get("divisions", 2)))
     except ml.MotionLoadsError as exc:
         raise CommandError(str(exc)) from exc
-    table = ml.assembly_report(ctx.project, ctx.session, studies)
-    failed = [r for r in table.rows if str(r[6]).startswith("failed")]
-    lines = [f"Structural check under the motion loads of '{mstudy.name}'"
-             + (" (the motion study was run first)" if ran else "") + ":"]
-    for r in table.rows:
-        lines.append(f"  {r[0]} ({r[1]}): max von Mises {_fmt(r[2])} MPa, safety factor {_fmt(r[3], 3)}, max "
-                     f"displacement {_fmt(r[4])} mm, equilibrium residual {_fmt(r[5], 2)} %, {r[6]}")
-    if mats:
-        lines.append("Materials assumed: " + "; ".join(mats))
-    kind = "err" if failed and len(failed) == len(table.rows) else "warn" if failed else "ok"
-    chips = [f"show stress on {r[0]}" for r in table.rows[:3]] + ["report"]
-    if ml.motors_of(ctx.project.assembly):
-        chips.append("motor impact")
-    return Reply("\n".join(lines), kind=kind, table=table, chips=chips,
-                 data={"studies": [s.id for s in studies], "motion_study": mstudy.name,
-                       "rows": [list(r) for r in table.rows],
-                       "fea": {s.id: s.transfer.get("fea") for s in studies}})
+
+    def work(job, lock):
+        return ml.assembly_report(ctx.project, ctx.session, studies, lock=lock)
+
+    def finish(table):
+        failed = [r for r in table.rows if str(r[6]).startswith("failed")]
+        lines = [f"Structural check under the motion loads of '{mstudy.name}'"
+                 + (" (the motion study was run first)" if ran else "") + ":"]
+        for r in table.rows:
+            lines.append(f"  {r[0]} ({r[1]}): max von Mises {_fmt(r[2])} MPa, safety factor {_fmt(r[3], 3)}, max "
+                         f"displacement {_fmt(r[4])} mm, equilibrium residual {_fmt(r[5], 2)} %, {r[6]}")
+        if mats:
+            lines.append("Materials assumed: " + "; ".join(mats))
+        kind = "err" if failed and len(failed) == len(table.rows) else "warn" if failed else "ok"
+        chips = [f"show stress on {r[0]}" for r in table.rows[:3]] + ["report"]
+        if ml.motors_of(ctx.project.assembly):
+            chips.append("motor impact")
+        return Reply("\n".join(lines), kind=kind, table=table, chips=chips,
+                     data={"studies": [s.id for s in studies], "motion_study": mstudy.name,
+                           "rows": [list(r) for r in table.rows],
+                           "fea": {s.id: s.transfer.get("fea") for s in studies}})
+
+    return _heavy(ctx, f"structural with motion loads ({len(studies)} component(s))", work, finish,
+                  study=", ".join(s.name for s in studies))
+
+
+def _heavy(ctx, title, work, finish, study=""):
+    """Run ``work`` as a job through the engine's runner when there is one (the runner holds the solver lock for
+    the whole job, so the solves inside must not take it again: ``lock=False``); else directly, each solve taking
+    the lock itself."""
+    run = getattr(ctx, "run", None)
+    if run is None:
+        return finish(work(None, True))
+
+    def fin(job):
+        if job.status != "done":
+            return Reply(f"{title} did not finish: {job.error or job.status}", kind="err")
+        return finish(job.result)
+    return run(title, lambda job: work(job, False), fin, kind="structural", study=study)
 
 
 @command("motion loads",
@@ -259,10 +281,15 @@ def motor_impact_cmd(ctx, args, opts):
     when = _parse_when(ctx, args.get("when"))
     stator = ml.mget(ml.motors_of(ctx.project.assembly)[0], "stator_body")
     _ensure_materials(ctx, mstudy, [stator])
-    try:
-        out = ml.motor_impact(ctx.project, ctx.session, mstudy, res, when, args.get("motor"))
-    except ml.MotionLoadsError as exc:
-        raise CommandError(str(exc)) from exc
+    def work(job, lock):
+        try:
+            return ml.motor_impact(ctx.project, ctx.session, mstudy, res, when, args.get("motor"), lock=lock)
+        except ml.MotionLoadsError as exc:
+            raise CommandError(str(exc)) from exc
+    return _heavy(ctx, "motor impact", work, _impact_reply)
+
+
+def _impact_reply(out):
     a, b = out["with"], out["without"]
     table = Table(["case", "max von Mises (MPa)", "max displacement (mm)", "equilibrium residual (%)", "status"],
                   [["with the motor", a["max_von_mises_MPa"], a["max_displacement_mm"],

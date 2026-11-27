@@ -110,7 +110,8 @@ def test_assembly_validate_cycle():
 
 # --------------------------------------------------------------------------- project IO (schema v3)
 def test_schema_is_v3_and_has_migration_from_v2():
-    assert pio.SCHEMA_VERSION == 3 and set(pio.MIGRATIONS) == {1, 2}
+    # Studio 2.0: schema v4 adds the assumption ledger; v1..v3 files still migrate step by step
+    assert pio.SCHEMA_VERSION == 4 and set(pio.MIGRATIONS) == {1, 2, 3}
     doc = pio.project_to_dict(pio.m.Project(name="x"))
     doc["schema_version"] = 2
     doc["project"].pop("assembly")
@@ -129,7 +130,11 @@ def test_project_save_load_same_assembly_and_studies(tmp_path):
                                             profile=Profile("constant", value=1.5))]))
     path = s.save(tmp_path / "asm.ocae")
     doc = json.loads(path.read_text())
-    assert doc["schema_version"] == 3 and doc["project"]["assembly"]["bodies"]
+    assert doc["schema_version"] == pio.SCHEMA_VERSION and doc["project"]["assembly"]["bodies"]
+    v3 = json.loads(path.read_text())            # the same project as a v3 file (no ledger) still loads
+    v3["schema_version"] = 3
+    v3["project"].pop("assumptions")
+    assert pio.project_from_dict(v3).assumptions == []
     r = Session()
     r.open(path)
     assert r.project.assembly.to_dict() == s.project.assembly.to_dict()
@@ -150,7 +155,7 @@ def test_old_project_loads_with_empty_assembly(tmp_path):
     assert s.project.study.analysis.analysis_type == "linear_static" and s.project.study.mbd == {}
     assert s.project.results_are_current() and s.results is not None  # stored results still valid
     dst = s.save(tmp_path / "old.ocae")
-    assert json.loads(dst.read_text())["schema_version"] == 3
+    assert json.loads(dst.read_text())["schema_version"] == pio.SCHEMA_VERSION
 
 
 @pytest.mark.solver

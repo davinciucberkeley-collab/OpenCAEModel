@@ -641,9 +641,10 @@ with sync_playwright() as p:
         pg.evaluate('H.setPaths(true)'); pg.wait_for_timeout(400)
         r["pix_on2"] = pg.evaluate(PIXELS)
         # the visible checkbox switches the traces too
-        pg.locator('[data-hm=paths-toggle]').click(); pg.wait_for_timeout(300)
-        r["state_clicked"] = pg.evaluate('H.getState()')
-        pg.locator('[data-hm=paths-toggle]').click(); pg.wait_for_timeout(300)
+        if r["toggle"]:
+            pg.locator('[data-hm=paths-toggle]').click(); pg.wait_for_timeout(300)
+            r["state_clicked"] = pg.evaluate('H.getState()')
+            pg.locator('[data-hm=paths-toggle]').click(); pg.wait_for_timeout(300)
         # panel
         r["panel"] = pg.locator('[data-hm=kinematics]').count()
         r["expl"] = pg.locator('[data-hm=explanation] li').all_inner_texts()
@@ -715,10 +716,11 @@ def test_frontend_path_traces_and_panel(frontend_run, gripper, name, renderer, c
     assert r["expl"] == gripper["rep_a"]["explanation"]
     assert r["bars"] == 2
     txt = r["panel_text"]
+    low = txt.lower()                                                       # section headings are drawn in capitals
     for needle in ("Joint range used", "Transmission", "Left hinge → Right hinge", "ratio −1.00",
                    "Mechanical advantage", "Gaps and distances", "gap between Left finger tip and Right finger tip",
                    "Tracked points", "Events", "motion starts"):
-        assert needle in txt, needle
+        assert needle.lower() in low, needle
     assert "gap between" in r["legend"]
     assert r["after_destroy"] == 0
 
@@ -732,3 +734,25 @@ def test_frontend_other_studies_and_rotors(frontend_run):
     assert q["errors"] == [] and q["state0"]["paths"] == 0 and q["toggle"] == 0   # nothing to trace: no toggle
     assert q["panel"] == 1 and any("circle of radius 25.0 mm" in s for s in q["expl"])
     assert (frontend_run["_shots"] / "kin_gripper_2d.png").exists()
+
+
+# ------------------------------------------------------------------------------------------------ motor example (M1)
+def test_gripper_motor_explanation_mentions_the_motor_and_its_check(tmp_path):
+    from opencae.assembly.motors import motor_check
+    src = EXAMPLES / "projects" / "gripper_motor.ocae"
+    if not src.exists():
+        pytest.skip("the gripper_motor example is not built")
+    path = _copy_example(tmp_path, "gripper_motor")
+    s = Session()
+    s.open(path)
+    st = next(x for x in s.project.studies if x.name.startswith("A "))
+    res = run_study(s.project, st, data_dir=s.data_dir)
+    rep = K.analyse(s.project, st, res, session=s)
+    assert rep["motors"] and rep["motors"][0]["checked"]
+    m, mo = rep["motors"][0], s.project.assembly.motors[0]
+    chk = motor_check(mo, res)
+    assert m["required_peak_Nm"] == pytest.approx(chk["required_peak_Nm"]) and m["ok"] == chk["ok"]
+    sent = next(x for x in rep["explanation"] if x.startswith(f"The motor {mo.name} drives"))
+    assert "the largest torque needed is" in sent
+    assert unmatched_numbers(rep) == []
+    check_register(rep)

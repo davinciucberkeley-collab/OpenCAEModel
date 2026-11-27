@@ -21,7 +21,7 @@ from opencae.engine.cmd_material import assign_everywhere, default_material
 from opencae.engine.cmd_mesh import ensure_mesh, mesh_is_current
 from opencae.engine.core import REGISTRY, CommandError, NeedInput, Reply, Table, command
 from opencae.engine.engine import ANALYSIS_OF_TYPE, note_conditional
-from opencae.engine.services import HEAT_INPUTS, HEAT_SINKS
+from opencae.engine.services import HEAT_INPUTS, HEAT_SINKS, STRUCTURAL_SUPPORTS
 from opencae.ui.commands import grammar as G
 
 CCX_ANALYSES = ("structural", "thermal", "modal")
@@ -274,8 +274,10 @@ def study_numbers(ctx, study) -> dict:
     if atype == "modal":
         fr = [float(f) for f in sm.get("frequencies_hz") or []]
         top = max(fr) if fr else 0.0
-        rigid = [f for f in fr if f < max(1.0, 1e-4 * top)]
-        elastic = [f for f in fr if f not in rigid]
+        free = not [c for c in study.constraints if not c.suppressed and c.kind in STRUCTURAL_SUPPORTS]
+        # an unsupported part has up to 6 rigid-body modes, which the solver returns as (numerically) zero
+        rigid = [f for f in fr[:6] if f < 1e-3 * top] if free else []
+        elastic = fr[len(rigid):]
         out.update(frequencies_hz=fr, rigid_modes=len(rigid),
                    first_frequency_hz=elastic[0] if elastic else None)
     elif atype.startswith("thermal_") and atype != "thermal_stress":
@@ -352,12 +354,12 @@ def _row(ctx, plan: Plan) -> list:
             n.get("max_displacement"), status, ids]
 
 
-def run_ccx(ctx, analysis: str, targets: list, opts: dict, per_component: bool) -> Reply:
+def plan_ccx(ctx, analysis: str, targets: list, opts: dict, per_component: bool = True) -> list:
+    """Set up every study of the run. Every assumption and every question happens here, before any solver starts."""
     need_ccx(ctx)
     groups = [[t] for t in targets] if per_component else [targets]
     plans = [prepare(ctx, analysis, g, opts) for g in groups]
-    runnable = [p for p in plans if not p.skip]
-    if not runnable:
+    if not [p for p in plans if not p.skip]:
         names = ", ".join(p.label for p in plans[:4])
         what = "load" if analysis == "structural" else "heat input"
         t0 = plans[0].targets[0].name
@@ -366,6 +368,15 @@ def run_ccx(ctx, analysis: str, targets: list, opts: dict, per_component: bool) 
         ctx.require(f"{what} on {names}",
                     f"{names} {'has' if len(plans) == 1 else 'have'} no {what}, and a {what} is never assumed. "
                     f"Give one, for example: {example}  Then run the command again.")
+    return plans
+
+
+def run_ccx(ctx, analysis: str, targets: list, opts: dict, per_component: bool = True) -> Reply:
+    return exec_ccx(ctx, analysis, plan_ccx(ctx, analysis, targets, opts, per_component), opts)
+
+
+def exec_ccx(ctx, analysis: str, plans: list, opts: dict) -> Reply:
+    runnable = [p for p in plans if not p.skip]
     force = str(opts.get("force", "")).lower() in ("yes", "true", "1")
     s = ctx.session
 
@@ -672,12 +683,24 @@ def run_motion(ctx, target_text: str, opts: dict) -> Reply:
         raise CommandError("This project has no motion study. Open an assembly example, or define joints and a "
                            "drive first.", chips=["open gripper", "help drive"])
     st = None
-    if target_text and target_text.lower() not in R.ASSEMBLY_WORDS and G.norm(target_text) != G.norm(p.name):
+    low = target_text.strip().lower()
+    if low in ("latest", "last", "newest"):
+        st = studies[-1]
+    elif low and low not in R.ASSEMBLY_WORDS and G.norm(low) != G.norm(p.name):
         cand = R.resolve_one(target_text, [t for t in R.study_targets(s) if t.data["analysis"] == "mbd"],
                              "motion study", ctx.line)
         st = p.study_by_id(cand.id)
     if st is None:
-        st = p.study if p.study in studies else studies[0]
+        if p.study in studies:
+            st = p.study
+        elif len(studies) == 1:
+            st = studies[0]
+        else:
+            exc = NeedInput("Which motion study? " + "; ".join(x.name for x in studies) + ".",
+                            [f'run motion on "{x.name}"' for x in studies] + ["run motion on latest"],
+                            missing="motion study")
+            exc.kind = "ambiguous"
+            raise exc
     from opencae.mbd import backend as B
     ok, why = B.available()
     if not ok:
@@ -696,35 +719,73 @@ def run_motion(ctx, target_text: str, opts: dict) -> Reply:
         res = job.result
         meta = getattr(res, "meta", {}) or {}
         t = np.asarray(res.t, float)
-        peak = {}
-        names = {j.id: j.name for j in p.assembly.joints}
+        peak, unit = {}, {}
+        joints = {j.id: j for j in p.assembly.joints}
         for jid, arr in (res.joint_effort or {}).items():
             a = np.abs(np.asarray(arr, float))
-            if a.size:
-                peak[names.get(jid, jid)] = float(a.max())
+            if a.size and jid in joints:
+                name = joints[jid].name or jid
+                peak[name] = float(a.max())
+                unit[name] = "N" if joints[jid].kind == "prismatic" else "N·m"
         txt = (f"{st.name} solved with MuJoCo {B.version()}: {len(t)} stored instants over "
                f"{float(t[-1]) if t.size else 0:g} s")
         if peak:
             k = max(peak, key=peak.get)
-            txt += f", largest joint effort {peak[k]:.5g} (SI: N·m or N) at {k}"
+            txt += f", largest joint effort {peak[k]:.5g} {unit[k]} at {k}"
         if "constraint_violation_max" in meta:
             txt += f", largest constraint error {float(meta['constraint_violation_max']):.3g}"
         txt += "."
         for w in (meta.get("warnings") or [])[:2]:
             txt += f" Warning: {w}"
+        extra = _motion_extras(ctx, st, res)
+        for line in extra["lines"]:
+            txt += "\n" + line
         ctx.engine.emit("changed", "results")
         chips = [c for c in ("run kinematics", "explain motion", "motion loads") if c in REGISTRY] + ["results"]
-        return Reply(txt, "ok", chips=chips,
+        return Reply(txt, "warn" if extra["motor_short"] else "ok", chips=chips,
                      data={"study": st.name, "study_id": st.id, "analysis": "motion", "instants": int(len(t)),
                            "duration_s": float(t[-1]) if t.size else 0.0, "peak_joint_effort": peak,
-                           "model_assumptions": list(meta.get("assumptions") or [])})
+                           "model_assumptions": list(meta.get("assumptions") or []),
+                           "motor_checks": extra["motor_checks"], "kinematics": extra["kinematics"]})
 
     return ctx.run(f"motion {st.name}", work, finish, kind="motion", study=st.name)
 
 
+def _motion_extras(ctx, st, res) -> dict:
+    """What the motor (M1) and kinematics (K1) modules say about a finished motion run, when they are present.
+    Their text and numbers are passed on as they are; a module that is missing or fails is said so, not replaced."""
+    out = {"lines": [], "motor_checks": {}, "kinematics": None, "motor_short": False}
+    motors = list(getattr(ctx.project.assembly, "motors", []) or [])
+    if motors:
+        try:
+            from opencae.assembly.motors import motor_check
+            for m in motors:
+                chk = motor_check(m, res)
+                out["motor_checks"][m.name or m.id] = chk
+                out["motor_short"] = out["motor_short"] or chk.get("ok") is False
+                out["lines"].append(f"Motor {m.name or m.id}: " + str(chk.get("verdict") or
+                                                                       ("sufficient" if chk.get("ok") else
+                                                                        "not sufficient")))
+        except Exception as exc:  # noqa: BLE001
+            out["lines"].append(f"The motor check could not be made ({type(exc).__name__}: {exc}).")
+    try:
+        from opencae.mbd import kinematics as K
+    except ImportError:
+        return out
+    try:
+        kin = K.analyse(ctx.project, st, res, session=ctx.session)
+        out["kinematics"] = {k: kin.get(k) for k in ("explanation", "events", "joint_ranges", "transmission")
+                             if k in kin}
+        for sentence in list(kin.get("explanation") or [])[:3]:
+            out["lines"].append(str(sentence))
+    except Exception as exc:  # noqa: BLE001
+        out["lines"].append(f"The kinematics summary could not be made ({type(exc).__name__}: {exc}).")
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ commands
-@command("run", ["run {analysis} [on {target}] [with motion loads] [at {time}]",
-                 "analyse {target}", "analyze {target}"],
+@command("run", ["run {analysis} [on {target}] [with motion loads] [at {time}]", "run {analysis} for {target}",
+                 "run {analysis} around {target}", "analyse {target}", "analyze {target}"],
          "Run an analysis on a component or on the whole assembly: structural, thermal, modal, fluid, motion, "
          "kinematics or all. Missing inputs are assumed and listed (a load is never assumed).",
          ["run structural on left finger", "run structural on assembly", "run modal on palm modes=6",
@@ -756,38 +817,49 @@ def cmd_run(ctx, args, opts):
         return run_fluid(ctx, targets, opts)
     if analysis in CCX_ANALYSES:
         return run_ccx(ctx, analysis, targets, opts, per_component=True)
-    # all = structural + modal (+ motion when the assembly has joints)
-    parts = [("structural", lambda: run_ccx(ctx, "structural", targets, opts, True)),
-             ("modal", lambda: run_ccx(ctx, "modal", targets, opts, True))]
-    if ctx.project.assembly.joints and any(st.analysis.analysis_type == "mbd" for st in ctx.project.studies):
-        parts.append(("motion", lambda: run_motion(ctx, "", opts)))
-    rows, texts, data, kinds = [], [], {}, []
-    for name, fn in parts:
+    # all = structural + modal (+ motion when the assembly has joints); everything is set up before anything is solved
+    parts = []
+    for name in ("structural", "modal"):
         try:
-            rep = fn()
+            plans = plan_ccx(ctx, name, targets, opts)
+            parts.append((name, lambda name=name, plans=plans: exec_ccx(ctx, name, plans, opts), ""))
         except NeedInput as q:
-            rep = Reply(f"{name}: not run. {q.question}", "warn")
-        except CommandError as e:
-            rep = Reply(f"{name}: not run. {e}", "warn")
+            if getattr(q, "kind", "") != "required":
+                raise
+            parts.append((name, None, q.question))
+    if ctx.project.assembly.joints and any(st.analysis.analysis_type == "mbd" for st in ctx.project.studies):
+        parts.append(("motion", lambda: run_motion(ctx, "", opts), ""))
+    rows, texts, data, kinds = [], [], {}, []
+    where = "assembly" if whole else targets[0].name
+    for name, fn, why in parts:
+        if fn is None:
+            rep = Reply(f"{name}: not run. {why}", "warn")
+        else:
+            try:
+                rep = fn()
+            except CommandError as e:
+                rep = Reply(f"{name}: not run. {e}", "warn")
         kinds.append(rep.kind)
         texts.append(rep.text)
         data[name] = rep.data
         if rep.table is not None:
-            rows += [[name] + list(r[:1]) + [" | ".join(f"{c}: {core_cell(v)}" for c, v in
-                                                       zip(rep.table.columns[1:-2], r[1:-2]) if v is not None),
-                                             r[-2], r[-1]] for r in rep.table.rows]
+            cols = rep.table.columns
+            for r in rep.table.rows:
+                key = "; ".join(f"{c}: {core_cell(v)}" for c, v in zip(cols[1:-2], r[1:-2]) if v is not None)
+                rows.append([name, r[0], key, r[-2], r[-1]])
         else:
             d = rep.data
             key = numbers_text(d) if rep.ok and d.get("analysis") in ("structural", "modal", "thermal") else ""
-            rows.append([name, "assembly" if name == "motion" else (targets[0].name if not whole else "assembly"),
-                         key, "solved" + (" (conditional)" if d.get("conditional") else "") if rep.ok
-                         else "not run or failed", ", ".join(d.get("assumption_ids") or []) or "none"])
+            status = ("solved (conditional)" if d.get("conditional") else "solved") if rep.kind == "ok" \
+                else ("not run" if rep.kind == "warn" else "failed")
+            rows.append([name, "assembly" if name == "motion" else where, key, status,
+                         ", ".join(d.get("assumption_ids") or []) or "none"])
     good = [k for k in kinds if k in ("ok", "info")]
     kind = "ok" if len(good) == len(kinds) else ("warn" if good else "err")
     return Reply("\n".join(texts), kind,
                  table=Table(["analysis", "component", "key results", "status", "assumptions"], rows,
                              "All analyses"), chips=["results", "report", "assumptions"],
-                 data={"analysis": "all", "parts": data})
+                 data={"analysis": "all", "parts": data, "rows": rows})
 
 
 def core_cell(v) -> str:
