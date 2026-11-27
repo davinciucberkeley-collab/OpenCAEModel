@@ -315,6 +315,9 @@ class Engine:
     def _rollback(self, before) -> None:
         """A command that stopped with a question leaves the project as it was."""
         s = self.session
+        from dataclasses import asdict
+        if asdict(before) == asdict(s.project):      # nothing was changed: keep the same project object
+            return
         geo_changed = before.geometry.revision_hash() != s.project.geometry.revision_hash()
         active = before.active_study
         s.project = before

@@ -168,12 +168,13 @@ def cmd_rename(ctx, args, opts):
         raise CommandError("Rename it to what?")
     t = ctx.one(args["a"], ("component", "study"))
     p = ctx.project
+    if t.kind != "study" and any(x.name.lower() == new.lower() and x.id != t.id
+                                 for x in R.component_targets(ctx.session)):
+        raise CommandError(f"Another component is already called '{new}'.")
     ctx.save_point(f"rename {t.name}")
     if t.kind == "study":
         ctx.session.rename_study(t.id, new)
     else:
-        if any(x.name.lower() == new.lower() and x.id != t.id for x in R.component_targets(ctx.session)):
-            raise CommandError(f"Another component is already called '{new}'.")
         p.geometry.body_names[t.id] = new
         if t.id in ctx.session.bodies:
             ctx.session.bodies[t.id].name = new
