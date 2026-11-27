@@ -135,4 +135,4 @@ def test_check_motor_needs_no_name_with_one_motor_and_progress_is_thinned(tmp_pa
     for p in (1, 2, 3, 15, 16, 30, 99, 100):
         cli._err(f"{p} % t = {p / 1000} s")
     lines = [l for l in capsys.readouterr().err.splitlines() if "%" in l]
-    assert lines == ["1 % t = 0.001 s", "15 % t = 0.015 s", "30 % t = 0.03 s", "100 % t = 0.1 s"]
+    assert lines == ["1 % t = 0.001 s", "15 % t = 0.015 s", "30 % t = 0.03 s", "99 % t = 0.099 s", "100 % t = 0.1 s"]
