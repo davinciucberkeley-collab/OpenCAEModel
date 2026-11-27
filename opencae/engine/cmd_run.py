@@ -106,9 +106,6 @@ def _prepare_structural(ctx, plan: Plan) -> None:
     st = plan.study
     if not [x for x in st.loads if not x.suppressed]:
         plan.skip = "not run: no load given (a load is never assumed)"
-        return
-    if not ctx.supports(st):
-        assume_support(ctx, st, plan.targets)
 
 
 def _prepare_modal(ctx, plan: Plan, opts: dict) -> None:
@@ -192,6 +189,8 @@ def prepare(ctx, analysis: str, targets: list, opts: dict) -> Plan:
         return plan
     ensure_material(ctx, st, targets)
     ensure_mesh(ctx, st, plan.label, opts)
+    if analysis == "structural" and not ctx.supports(st):
+        assume_support(ctx, st, plan.targets)
     if analysis == "modal":
         _prepare_modal(ctx, plan, opts)
     return plan
