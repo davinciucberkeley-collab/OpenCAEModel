@@ -167,7 +167,8 @@ def cmd_show(ctx, args, opts):
     v = np.asarray(rs.quantity(key), float)
     i, j = int(np.nanargmax(v)), int(np.nanargmin(v))
     unit = unit_for(unit_kind, us)
-    at = ", ".join(f"{float(c):.4g}" for c in mesh.nodes[i])
+    tiny = 1e-9 * max(float(np.abs(mesh.nodes).max()), 1e-30)
+    at = ", ".join(f"{0.0 if abs(float(c)) < tiny else float(c):.4g}" for c in mesh.nodes[i])
     live = ctx.conditional(st)
     current = ctx.project.results_are_current(st)
     txt = (f"{label.capitalize()} of {st.name}: max {float(v[i]):.5g} {unit} at ({at}) {us.length}, "
@@ -188,6 +189,7 @@ def _one_solved_study(ctx, text: str):
     p = ctx.project
     if text:
         fit = [st for st in _studies_of(ctx, text) if st.results.completed]
+        fit = [st for st in fit if st.analysis.analysis_type != "mbd"] or fit
         if not fit:
             raise CommandError(f"No solved study matches '{text}'.", chips=["results"])
     else:

@@ -66,7 +66,8 @@ def faces_table(ctx, target) -> Table:
     for f in b.faces:
         n = "" if f.normal is None else R.direction_label(np.round(np.asarray(f.normal, float), 6))
         rows.append([f.index + 1, f.surface_type, float(f.area), n,
-                     ", ".join(f"{float(v):.4g}" for v in f.centroid)])
+                     ", ".join(f"{0.0 if abs(float(v)) < 1e-9 * max(b.size, 1e-30) else float(v):.4g}"
+                               for v in f.centroid)])
     return Table(["face", "type", f"area {us.length}²", "looks towards", f"centre {us.length}"], rows,
                  f"Faces of {target.name}")
 

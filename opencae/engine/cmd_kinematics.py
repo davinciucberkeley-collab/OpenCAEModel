@@ -167,9 +167,8 @@ def _spark(values) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ commands
-# The matcher prefers the pattern with more literal words and E1's generic ``run {analysis} [on ..] [with motion loads]
-# [at ..]`` has six, so this one carries optional filler words ("for the motion results") to reach seven and win.
-@command("run kinematics", "run kinematics [on {study}] [for the motion results]",
+# "run kinematics" wins over the generic ``run {analysis} ...``: the matcher counts the literal words actually used.
+@command("run kinematics", "run kinematics [on {study}]",
          "Analyse how the mechanism moves: paths, speeds, arcs, joint ranges, transmission, mechanical advantage, "
          "gaps, and an explanation in plain words (runs the motion study first if it has no result)",
          ["run kinematics", "run kinematics on A - prescribed closing"], GROUP, heavy=True,

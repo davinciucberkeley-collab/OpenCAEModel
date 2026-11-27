@@ -15,12 +15,421 @@
             "dz": 20.0,
             "position": [
               -40.0,
-              -20.0,
+              -26.0,
               -10.0
             ]
           },
           "name": "Box 1",
-          "id": "feat_7763e563",
+          "id": "feat_271f5618",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "box",
+            "dx": 12.0,
+            "dy": 6.0,
+            "dz": 4.5,
+            "position": [
+              -36.0,
+              -6.0,
+              5.5
+            ]
+          },
+          "name": "Box 2",
+          "id": "feat_413e4b24",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_413e4b24",
+            "op": "union"
+          },
+          "name": "Boolean 1",
+          "id": "feat_121faa20",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 6.0,
+            "height": 4.5,
+            "position": [
+              -30.0,
+              0.0,
+              5.5
+            ]
+          },
+          "name": "Cylinder 3",
+          "id": "feat_286b5894",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_286b5894",
+            "op": "union"
+          },
+          "name": "Boolean 2",
+          "id": "feat_75b7cc23",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "box",
+            "dx": 12.0,
+            "dy": 6.0,
+            "dz": 4.5,
+            "position": [
+              -36.0,
+              -6.0,
+              -10.0
+            ]
+          },
+          "name": "Box 4",
+          "id": "feat_1a2b74ff",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_1a2b74ff",
+            "op": "union"
+          },
+          "name": "Boolean 3",
+          "id": "feat_742ec3b3",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 6.0,
+            "height": 4.5,
+            "position": [
+              -30.0,
+              0.0,
+              -10.0
+            ]
+          },
+          "name": "Cylinder 5",
+          "id": "feat_43dd797e",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_43dd797e",
+            "op": "union"
+          },
+          "name": "Boolean 4",
+          "id": "feat_20576927",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "box",
+            "dx": 12.0,
+            "dy": 6.0,
+            "dz": 4.5,
+            "position": [
+              24.0,
+              -6.0,
+              5.5
+            ]
+          },
+          "name": "Box 6",
+          "id": "feat_d42098b4",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_d42098b4",
+            "op": "union"
+          },
+          "name": "Boolean 5",
+          "id": "feat_f00c200c",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 6.0,
+            "height": 4.5,
+            "position": [
+              30.0,
+              0.0,
+              5.5
+            ]
+          },
+          "name": "Cylinder 7",
+          "id": "feat_a41dc2df",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_a41dc2df",
+            "op": "union"
+          },
+          "name": "Boolean 6",
+          "id": "feat_c4102e72",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "box",
+            "dx": 12.0,
+            "dy": 6.0,
+            "dz": 4.5,
+            "position": [
+              24.0,
+              -6.0,
+              -10.0
+            ]
+          },
+          "name": "Box 8",
+          "id": "feat_a8026bfc",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_a8026bfc",
+            "op": "union"
+          },
+          "name": "Boolean 7",
+          "id": "feat_0194f9ae",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 6.0,
+            "height": 4.5,
+            "position": [
+              30.0,
+              0.0,
+              -10.0
+            ]
+          },
+          "name": "Cylinder 9",
+          "id": "feat_560af886",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_560af886",
+            "op": "union"
+          },
+          "name": "Boolean 8",
+          "id": "feat_1f335711",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 13.0,
+            "height": 3.0,
+            "position": [
+              -30.0,
+              0.0,
+              10.0
+            ]
+          },
+          "name": "Cylinder 10",
+          "id": "feat_2b713cf8",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_2b713cf8",
+            "op": "union"
+          },
+          "name": "Boolean 9",
+          "id": "feat_2be4891e",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 1.5,
+            "height": 20.0,
+            "position": [
+              -30.0,
+              0.0,
+              -10.0
+            ]
+          },
+          "name": "Cylinder 11",
+          "id": "feat_d74b1d93",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_d74b1d93",
+            "op": "subtract"
+          },
+          "name": "Boolean 10",
+          "id": "feat_6367919f",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 1.5,
+            "height": 20.0,
+            "position": [
+              30.0,
+              0.0,
+              -10.0
+            ]
+          },
+          "name": "Cylinder 12",
+          "id": "feat_ad156f03",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_ad156f03",
+            "op": "subtract"
+          },
+          "name": "Boolean 11",
+          "id": "feat_51b1898e",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 1.2,
+            "height": 3.0,
+            "position": [
+              -23.63603896932107,
+              6.363961030678928,
+              10.0
+            ]
+          },
+          "name": "Cylinder 13",
+          "id": "feat_45bde12f",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_45bde12f",
+            "op": "subtract"
+          },
+          "name": "Boolean 12",
+          "id": "feat_68878c67",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 1.2,
+            "height": 3.0,
+            "position": [
+              -36.36396103067893,
+              6.3639610306789285,
+              10.0
+            ]
+          },
+          "name": "Cylinder 14",
+          "id": "feat_11b011a1",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_11b011a1",
+            "op": "subtract"
+          },
+          "name": "Boolean 13",
+          "id": "feat_5e24971b",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 1.2,
+            "height": 3.0,
+            "position": [
+              -36.36396103067893,
+              -6.363961030678928,
+              10.0
+            ]
+          },
+          "name": "Cylinder 15",
+          "id": "feat_48294724",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_48294724",
+            "op": "subtract"
+          },
+          "name": "Boolean 14",
+          "id": "feat_282df910",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 1.2,
+            "height": 3.0,
+            "position": [
+              -23.636038969321074,
+              -6.363961030678929,
+              10.0
+            ]
+          },
+          "name": "Cylinder 16",
+          "id": "feat_6d0b322d",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_271f5618",
+            "tool": "feat_6d0b322d",
+            "op": "subtract"
+          },
+          "name": "Boolean 15",
+          "id": "feat_5c40257f",
           "suppressed": false
         },
         {
@@ -32,11 +441,11 @@
             "position": [
               -30.0,
               0.0,
-              10.0
+              13.0
             ]
           },
-          "name": "Cylinder 2",
-          "id": "feat_0dc395e4",
+          "name": "Cylinder 17",
+          "id": "feat_04923d3b",
           "suppressed": false
         },
         {
@@ -52,8 +461,90 @@
               -5.0
             ]
           },
-          "name": "Box 3",
-          "id": "feat_53a214e1",
+          "name": "Box 18",
+          "id": "feat_4fd930e1",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 4.0,
+            "height": 10.0,
+            "position": [
+              -30.0,
+              0.0,
+              -5.0
+            ]
+          },
+          "name": "Cylinder 19",
+          "id": "feat_c4c5cd2b",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "box",
+            "dx": 10.0,
+            "dy": 5.0,
+            "dz": 12.0,
+            "position": [
+              -35.0,
+              0.0,
+              -6.0
+            ]
+          },
+          "name": "Box 20",
+          "id": "feat_60390af3",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_c4c5cd2b",
+            "tool": "feat_60390af3",
+            "op": "subtract"
+          },
+          "name": "Boolean 16",
+          "id": "feat_2be6c050",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_4fd930e1",
+            "tool": "feat_c4c5cd2b",
+            "op": "union"
+          },
+          "name": "Boolean 17",
+          "id": "feat_7cc8ed47",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 1.5,
+            "height": 10.0,
+            "position": [
+              -30.0,
+              0.0,
+              -5.0
+            ]
+          },
+          "name": "Cylinder 21",
+          "id": "feat_fc39f7df",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_4fd930e1",
+            "tool": "feat_fc39f7df",
+            "op": "subtract"
+          },
+          "name": "Boolean 18",
+          "id": "feat_03026de6",
           "suppressed": false
         },
         {
@@ -69,16 +560,98 @@
               -5.0
             ]
           },
-          "name": "Box 4",
-          "id": "feat_96d0ce7d",
+          "name": "Box 22",
+          "id": "feat_c8d143d8",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 4.0,
+            "height": 10.0,
+            "position": [
+              30.0,
+              0.0,
+              -5.0
+            ]
+          },
+          "name": "Cylinder 23",
+          "id": "feat_bec5ab87",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "box",
+            "dx": 10.0,
+            "dy": 5.0,
+            "dz": 12.0,
+            "position": [
+              25.0,
+              0.0,
+              -6.0
+            ]
+          },
+          "name": "Box 24",
+          "id": "feat_72ed42b2",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_bec5ab87",
+            "tool": "feat_72ed42b2",
+            "op": "subtract"
+          },
+          "name": "Boolean 19",
+          "id": "feat_c9fbf908",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_c8d143d8",
+            "tool": "feat_bec5ab87",
+            "op": "union"
+          },
+          "name": "Boolean 20",
+          "id": "feat_be5e0e0c",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 1.5,
+            "height": 10.0,
+            "position": [
+              30.0,
+              0.0,
+              -5.0
+            ]
+          },
+          "name": "Cylinder 25",
+          "id": "feat_5d661439",
+          "suppressed": false
+        },
+        {
+          "kind": "boolean",
+          "params": {
+            "target": "feat_c8d143d8",
+            "tool": "feat_5d661439",
+            "op": "subtract"
+          },
+          "name": "Boolean 21",
+          "id": "feat_1e1dd25a",
           "suppressed": false
         }
       ],
       "body_names": {
-        "feat_7763e563": "Palm",
-        "feat_0dc395e4": "Motor",
-        "feat_53a214e1": "Left finger",
-        "feat_96d0ce7d": "Right finger"
+        "feat_271f5618": "Palm",
+        "feat_04923d3b": "Motor",
+        "feat_4fd930e1": "Left finger",
+        "feat_c8d143d8": "Right finger"
       },
       "hidden_bodies": [],
       "assemblies": {}
@@ -148,33 +721,54 @@
     "studies": [
       {
         "name": "A - motor closing (prescribed)",
-        "id": "study_89b3993d",
+        "id": "study_430aa1b9",
         "body_ids": [
-          "feat_7763e563",
-          "feat_0dc395e4",
-          "feat_53a214e1",
-          "feat_96d0ce7d"
+          "feat_271f5618",
+          "feat_413e4b24",
+          "feat_286b5894",
+          "feat_1a2b74ff",
+          "feat_43dd797e",
+          "feat_d42098b4",
+          "feat_a41dc2df",
+          "feat_a8026bfc",
+          "feat_560af886",
+          "feat_2b713cf8",
+          "feat_d74b1d93",
+          "feat_ad156f03",
+          "feat_45bde12f",
+          "feat_11b011a1",
+          "feat_48294724",
+          "feat_6d0b322d",
+          "feat_04923d3b",
+          "feat_4fd930e1",
+          "feat_c4c5cd2b",
+          "feat_60390af3",
+          "feat_fc39f7df",
+          "feat_c8d143d8",
+          "feat_bec5ab87",
+          "feat_72ed42b2",
+          "feat_5d661439"
         ],
         "assignments": [
           {
-            "body": "feat_7763e563",
+            "body": "feat_271f5618",
             "material": "mat_al6061"
           },
           {
-            "body": "feat_0dc395e4",
+            "body": "feat_04923d3b",
             "material": "mat_steel"
           },
           {
-            "body": "feat_53a214e1",
+            "body": "feat_4fd930e1",
             "material": "mat_al6061"
           },
           {
-            "body": "feat_96d0ce7d",
+            "body": "feat_c8d143d8",
             "material": "mat_al6061"
           }
         ],
         "mesh_settings": {
-          "body": "feat_7763e563",
+          "body": "feat_271f5618",
           "element_order": 2,
           "size_max": 0.0,
           "size_min": 0.0,
@@ -263,7 +857,7 @@
           "drivers": [
             {
               "name": "Finger motor: closing",
-              "joint": "joint_2a777de0",
+              "joint": "joint_5bff3358",
               "mode": "velocity",
               "profile": {
                 "kind": "table",
@@ -295,7 +889,7 @@
                   ]
                 ]
               },
-              "id": "drv_5489e5f1"
+              "id": "drv_c5baef49"
             }
           ],
           "loads": [],
@@ -306,33 +900,54 @@
       },
       {
         "name": "B - motor torque-driven (stall-limited)",
-        "id": "study_fe7dff13",
+        "id": "study_a1903635",
         "body_ids": [
-          "feat_7763e563",
-          "feat_0dc395e4",
-          "feat_53a214e1",
-          "feat_96d0ce7d"
+          "feat_271f5618",
+          "feat_413e4b24",
+          "feat_286b5894",
+          "feat_1a2b74ff",
+          "feat_43dd797e",
+          "feat_d42098b4",
+          "feat_a41dc2df",
+          "feat_a8026bfc",
+          "feat_560af886",
+          "feat_2b713cf8",
+          "feat_d74b1d93",
+          "feat_ad156f03",
+          "feat_45bde12f",
+          "feat_11b011a1",
+          "feat_48294724",
+          "feat_6d0b322d",
+          "feat_04923d3b",
+          "feat_4fd930e1",
+          "feat_c4c5cd2b",
+          "feat_60390af3",
+          "feat_fc39f7df",
+          "feat_c8d143d8",
+          "feat_bec5ab87",
+          "feat_72ed42b2",
+          "feat_5d661439"
         ],
         "assignments": [
           {
-            "body": "feat_7763e563",
+            "body": "feat_271f5618",
             "material": "mat_al6061"
           },
           {
-            "body": "feat_0dc395e4",
+            "body": "feat_04923d3b",
             "material": "mat_steel"
           },
           {
-            "body": "feat_53a214e1",
+            "body": "feat_4fd930e1",
             "material": "mat_al6061"
           },
           {
-            "body": "feat_96d0ce7d",
+            "body": "feat_c8d143d8",
             "material": "mat_al6061"
           }
         ],
         "mesh_settings": {
-          "body": "feat_7763e563",
+          "body": "feat_271f5618",
           "element_order": 2,
           "size_max": 0.0,
           "size_min": 0.0,
@@ -421,7 +1036,7 @@
           "drivers": [
             {
               "name": "Finger motor: torque command",
-              "joint": "joint_2a777de0",
+              "joint": "joint_5bff3358",
               "mode": "effort",
               "profile": {
                 "kind": "constant",
@@ -432,7 +1047,7 @@
                 "v1": 0.0,
                 "table": null
               },
-              "id": "drv_af2d567e"
+              "id": "drv_df5673f5"
             }
           ],
           "loads": [],
@@ -443,33 +1058,54 @@
       },
       {
         "name": "C - static hold with fingertip load",
-        "id": "study_6218f9bd",
+        "id": "study_bd43e21e",
         "body_ids": [
-          "feat_7763e563",
-          "feat_0dc395e4",
-          "feat_53a214e1",
-          "feat_96d0ce7d"
+          "feat_271f5618",
+          "feat_413e4b24",
+          "feat_286b5894",
+          "feat_1a2b74ff",
+          "feat_43dd797e",
+          "feat_d42098b4",
+          "feat_a41dc2df",
+          "feat_a8026bfc",
+          "feat_560af886",
+          "feat_2b713cf8",
+          "feat_d74b1d93",
+          "feat_ad156f03",
+          "feat_45bde12f",
+          "feat_11b011a1",
+          "feat_48294724",
+          "feat_6d0b322d",
+          "feat_04923d3b",
+          "feat_4fd930e1",
+          "feat_c4c5cd2b",
+          "feat_60390af3",
+          "feat_fc39f7df",
+          "feat_c8d143d8",
+          "feat_bec5ab87",
+          "feat_72ed42b2",
+          "feat_5d661439"
         ],
         "assignments": [
           {
-            "body": "feat_7763e563",
+            "body": "feat_271f5618",
             "material": "mat_al6061"
           },
           {
-            "body": "feat_0dc395e4",
+            "body": "feat_04923d3b",
             "material": "mat_steel"
           },
           {
-            "body": "feat_53a214e1",
+            "body": "feat_4fd930e1",
             "material": "mat_al6061"
           },
           {
-            "body": "feat_96d0ce7d",
+            "body": "feat_c8d143d8",
             "material": "mat_al6061"
           }
         ],
         "mesh_settings": {
-          "body": "feat_7763e563",
+          "body": "feat_271f5618",
           "element_order": 2,
           "size_max": 0.0,
           "size_min": 0.0,
@@ -558,7 +1194,7 @@
           "drivers": [
             {
               "name": "Finger motor: hold",
-              "joint": "joint_2a777de0",
+              "joint": "joint_5bff3358",
               "mode": "position",
               "profile": {
                 "kind": "constant",
@@ -569,13 +1205,13 @@
                 "v1": 0.0,
                 "table": null
               },
-              "id": "drv_e3cc1dad"
+              "id": "drv_1a4100bc"
             }
           ],
           "loads": [
             {
               "name": "Left fingertip load",
-              "body": "rb_84ffaf19",
+              "body": "rb_e4299aa3",
               "point": [
                 -30.0,
                 60.0,
@@ -594,11 +1230,11 @@
               "frame": "body",
               "profile": null,
               "note": "outward (away from the other finger)",
-              "id": "load_606f7c43"
+              "id": "load_658c109f"
             },
             {
               "name": "Right fingertip load",
-              "body": "rb_bcea694d",
+              "body": "rb_27838f91",
               "point": [
                 30.0,
                 60.0,
@@ -617,7 +1253,7 @@
               "frame": "body",
               "profile": null,
               "note": "outward (away from the other finger)",
-              "id": "load_1f59efc1"
+              "id": "load_6716c3f3"
             }
           ],
           "integrator": "RK4",
@@ -626,13 +1262,13 @@
         "transfer": {}
       }
     ],
-    "active_study": "study_89b3993d",
+    "active_study": "study_430aa1b9",
     "description": "The two-finger gripper with its motor modelled: a 24 mm x 25 mm motor can stands on the palm, coaxial with the left-finger pivot (x = -30 mm), assigned as the motor (merged into the palm; the left hinge is on its axis). Motor values are illustrative example values, not a datasheet: stall 0.01 N m, no-load 6000 rpm, gearbox 200:1 at 0.7 efficiency, rotor inertia 1e-07 kg m^2. Study A: prescribed closing. B: torque command above the stall torque (motor-limited). C: static hold with fingertip loads.",
     "assembly": {
       "components": [
         {
           "name": "Palm",
-          "body_id": "feat_7763e563",
+          "body_id": "feat_271f5618",
           "placement": [
             [
               1.0,
@@ -659,12 +1295,12 @@
               1.0
             ]
           ],
-          "source": "box primitive",
-          "id": "comp_ec34f658"
+          "source": "primitives and booleans",
+          "id": "comp_1eb69f5a"
         },
         {
           "name": "Motor",
-          "body_id": "feat_0dc395e4",
+          "body_id": "feat_04923d3b",
           "placement": [
             [
               1.0,
@@ -692,11 +1328,11 @@
             ]
           ],
           "source": "cylinder primitive",
-          "id": "comp_7e1b5146"
+          "id": "comp_868e530d"
         },
         {
           "name": "Left finger",
-          "body_id": "feat_53a214e1",
+          "body_id": "feat_4fd930e1",
           "placement": [
             [
               1.0,
@@ -723,12 +1359,12 @@
               1.0
             ]
           ],
-          "source": "box primitive",
-          "id": "comp_5a3a63e5"
+          "source": "primitives and booleans",
+          "id": "comp_eef1f95e"
         },
         {
           "name": "Right finger",
-          "body_id": "feat_96d0ce7d",
+          "body_id": "feat_c8d143d8",
           "placement": [
             [
               1.0,
@@ -755,40 +1391,40 @@
               1.0
             ]
           ],
-          "source": "box primitive",
-          "id": "comp_2f991355"
+          "source": "primitives and booleans",
+          "id": "comp_40db0b72"
         }
       ],
       "bodies": [
         {
           "name": "Palm",
           "component_ids": [
-            "comp_ec34f658",
-            "comp_7e1b5146"
+            "comp_1eb69f5a",
+            "comp_868e530d"
           ],
           "grounded": true,
           "mass": {
-            "mass_kg": 0.17518140839044755,
+            "mass_kg": 0.185239292523791,
             "com": [
-              -15.203909342805936,
-              -4.932030219064688,
-              11.40293200710445
+              -15.051130755398137,
+              -7.481669688530061,
+              12.479514097048412
             ],
             "inertia_kgm2": [
               [
-                4.012618810159779e-05,
-                1.3136177672184325e-05,
-                2.9556399762414736e-05
+                5.537026900589611e-05,
+                2.0859350073001682e-05,
+                3.455724665440937e-05
               ],
               [
-                1.3136177672184325e-05,
-                0.00011835599522742258,
-                -9.852133254138242e-06
+                2.0859350073001682e-05,
+                0.00013381260446565564,
+                -1.7295348603488127e-05
               ],
               [
-                2.9556399762414736e-05,
-                -9.852133254138242e-06,
-                9.913952031139332e-05
+                3.455724665440937e-05,
+                -1.7295348603488127e-05,
+                0.00011457819631486039
               ]
             ],
             "source": "cad",
@@ -796,36 +1432,36 @@
             "note": "sum of 2 components"
           },
           "manual": null,
-          "id": "rb_8bbcd040"
+          "id": "rb_2ad91ce2"
         },
         {
           "name": "Left finger",
           "component_ids": [
-            "comp_5a3a63e5"
+            "comp_eef1f95e"
           ],
           "grounded": false,
           "mass": {
-            "mass_kg": 0.0064800000000000005,
+            "mass_kg": 0.006967732259469817,
             "com": [
-              -30.0,
-              30.0,
-              0.0
+              -29.999999999999996,
+              27.734705181496814,
+              2.3016343041761303e-17
             ],
             "inertia_kgm2": [
               [
-                1.998e-06,
+                2.476995110522927e-06,
                 0.0,
-                0.0
+                1.040863823702827e-25
               ],
               [
                 0.0,
-                6.264000000000001e-08,
-                0.0
+                6.931141743682358e-08,
+                8.098438022202679e-25
               ],
               [
-                0.0,
-                0.0,
-                1.95264e-06
+                1.040863823702827e-25,
+                8.098438022202679e-25,
+                2.4301776569685914e-06
               ]
             ],
             "source": "cad",
@@ -833,36 +1469,36 @@
             "note": "BRepGProp volume properties of 1 body(ies); density of the assigned material"
           },
           "manual": null,
-          "id": "rb_84ffaf19"
+          "id": "rb_e4299aa3"
         },
         {
           "name": "Right finger",
           "component_ids": [
-            "comp_2f991355"
+            "comp_40db0b72"
           ],
           "grounded": false,
           "mass": {
-            "mass_kg": 0.0064800000000000005,
+            "mass_kg": 0.006967732259469817,
             "com": [
-              30.0,
-              30.0,
-              0.0
+              29.999999999999993,
+              27.734705181496814,
+              2.3016343041761303e-17
             ],
             "inertia_kgm2": [
               [
-                1.998e-06,
-                0.0,
-                0.0
+                2.476995110522927e-06,
+                -2.514570951461792e-21,
+                1.0408638237028053e-25
               ],
               [
-                0.0,
-                6.264000000000001e-08,
-                0.0
+                -2.514570951461792e-21,
+                6.931141743682735e-08,
+                8.098438022202679e-25
               ],
               [
-                0.0,
-                0.0,
-                1.95264e-06
+                1.0408638237028053e-25,
+                8.098438022202679e-25,
+                2.4301776569685914e-06
               ]
             ],
             "source": "cad",
@@ -870,15 +1506,15 @@
             "note": "BRepGProp volume properties of 1 body(ies); density of the assigned material"
           },
           "manual": null,
-          "id": "rb_bcea694d"
+          "id": "rb_27838f91"
         }
       ],
       "joints": [
         {
           "name": "Left hinge",
           "kind": "revolute",
-          "parent": "rb_8bbcd040",
-          "child": "rb_84ffaf19",
+          "parent": "rb_2ad91ce2",
+          "child": "rb_e4299aa3",
           "origin": [
             -30.0,
             0.0,
@@ -902,13 +1538,13 @@
           "initial_q": 0.0,
           "initial_qd": 0.0,
           "damping": 0.0,
-          "id": "joint_2a777de0"
+          "id": "joint_5bff3358"
         },
         {
           "name": "Right hinge",
           "kind": "revolute",
-          "parent": "rb_8bbcd040",
-          "child": "rb_bcea694d",
+          "parent": "rb_2ad91ce2",
+          "child": "rb_27838f91",
           "origin": [
             30.0,
             0,
@@ -932,17 +1568,17 @@
           "initial_q": 0.0,
           "initial_qd": 0.0,
           "damping": 0.0,
-          "id": "joint_8498ca4e"
+          "id": "joint_72915cb6"
         }
       ],
       "couplings": [
         {
           "name": "Finger transmission",
-          "leader": "joint_2a777de0",
-          "follower": "joint_8498ca4e",
+          "leader": "joint_5bff3358",
+          "follower": "joint_72915cb6",
           "ratio": -1.0,
           "note": "Ideal transmission: q_right = ratio x q_left (ratio -1: mirror motion). The coupling is massless, rigid, lossless, without backlash and without friction; the right finger is driven by the constraint, not by a second motor. The motor effort reported on the left joint includes the effort that the constraint transmits to the right finger.",
-          "id": "cpl_f584597b"
+          "id": "cpl_2f192330"
         }
       ],
       "thrust_models": [],
@@ -950,15 +1586,15 @@
         {
           "name": "Finger motor",
           "component_ids": [
-            "comp_7e1b5146"
+            "comp_868e530d"
           ],
-          "stator_body": "rb_8bbcd040",
-          "rotor_body": "rb_84ffaf19",
-          "joint": "joint_2a777de0",
+          "stator_body": "rb_2ad91ce2",
+          "rotor_body": "rb_e4299aa3",
+          "joint": "joint_5bff3358",
           "origin": [
             -30.0,
             0.0,
-            22.5
+            25.5
           ],
           "axis": [
             0.0,
@@ -980,7 +1616,7 @@
             "rotor_inertia_kgm2": "user"
           },
           "note": "Illustrative example values (not a datasheet). motor axis detected: axis of the 1 coaxial cylindrical face(s) of 'Motor' (68 % of its surface, radius 12, length 25) (confidence 1.00)",
-          "id": "motor_f3b1c391"
+          "id": "motor_05863d06"
         }
       ]
     },

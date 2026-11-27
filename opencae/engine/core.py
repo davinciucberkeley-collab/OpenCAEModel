@@ -203,7 +203,9 @@ def match_pattern(pattern: str, words: list) -> Optional[dict]:
             return acc if wi == len(words) else None
         t, rest = toks[0], toks[1:]
         if t[0] == "lit":
-            return rec(rest, wi + 1, acc) if wi < len(words) and low[wi] == t[1] else None
+            if wi < len(words) and low[wi] == t[1]:
+                return rec(rest, wi + 1, {**acc, "__lits": acc.get("__lits", 0) + 1})
+            return None
         if t[0] == "opt":
             lits = [x[1] for x in t[1] if x[0] == "lit"]
             flag = {"_".join(lits): True} if lits else {}   # "[with motion loads]" -> args["with_motion_loads"]
@@ -216,7 +218,32 @@ def match_pattern(pattern: str, words: list) -> Optional[dict]:
                 return r
         return rec(rest, wi, acc) if optional else None
 
-    return rec(parse_pattern(pattern), 0, {})
+    r = rec(parse_pattern(pattern), 0, {})
+    if r is not None:
+        r.pop("__lits", None)
+    return r
+
+
+def _matched_literals(pattern: str, words: list) -> int:
+    """How many literal words of ``pattern`` the match actually used (a fixed word beats a slot that happens to
+    take the same word: "run kinematics" beats "run {analysis}")."""
+    low = [w.lower() for w in words]
+
+    def rec(toks, wi, n):
+        if not toks:
+            return n if wi == len(words) else None
+        t, rest = toks[0], toks[1:]
+        if t[0] == "lit":
+            return rec(rest, wi + 1, n + 1) if wi < len(words) and low[wi] == t[1] else None
+        if t[0] == "opt":
+            r = rec(list(t[1]) + rest, wi, n)
+            return r if r is not None else rec(rest, wi, n)
+        for end in range(wi + 1, len(words) + 1):
+            r = rec(rest, end, n)
+            if r is not None:
+                return r
+        return rec(rest, wi, n) if t[2] else None
+    return rec(parse_pattern(pattern), 0, 0) or 0
 
 
 def match_command(line: str) -> tuple:
@@ -227,7 +254,7 @@ def match_command(line: str) -> tuple:
         for pat in cmd.patterns + cmd.aliases:
             args = match_pattern(pat, words)
             if args is not None:
-                score = len(literal_words(pat))
+                score = _matched_literals(pat, words)
                 if best is None or score > best[0]:
                     best = (score, cmd, args)
     if best is None:

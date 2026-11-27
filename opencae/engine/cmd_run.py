@@ -839,6 +839,8 @@ def cmd_run(ctx, args, opts):
                 rep = fn()
             except CommandError as e:
                 rep = Reply(f"{name}: not run. {e}", "warn")
+            except NeedInput as q:       # e.g. several motion studies: say so, keep what was already solved
+                rep = Reply(f"{name}: not run. {q.question}", "warn", chips=list(q.choices))
         kinds.append(rep.kind)
         texts.append(rep.text)
         data[name] = rep.data

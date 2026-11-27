@@ -144,8 +144,7 @@ def resolve_targets(session, text: str, kinds=("component", "assembly", "all"), 
         if not pool:
             what = " or ".join(k for k in kinds if k not in ("assembly", "all")) or "component"
             raise CommandError(f"The project has no {what} to name yet.", chips=["examples"])
-        what = next((k for k in kinds if k not in ("assembly", "all")), "component") if len(
-            [k for k in kinds if k not in ("assembly", "all")]) == 1 else "item"
+        what = " or ".join(k for k in kinds if k not in ("assembly", "all")) or "component"
         t = resolve_one(name, pool, what, line)
         if t not in out:
             out.append(t)
