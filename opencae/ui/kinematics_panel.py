@@ -56,7 +56,9 @@ class KinematicsPanel(QWidget):
         self.body.setContentsMargins(0, 0, 0, 0)
         self.explanation = QTextBrowser()
         self.explanation.setObjectName("kinExplanation")
-        self.explanation.setMinimumHeight(120)
+        self.explanation.setMinimumHeight(150)
+        self.explanation.setMaximumHeight(260)
+        self.explanation.setStyleSheet("QTextBrowser { background:#11131a; color:#c0caf5; border:1px solid #2a2e3f; }")
         self.body.addWidget(self.explanation)
         self.verdict = QLabel("")
         self.verdict.setObjectName("kinVerdict")
@@ -138,18 +140,26 @@ class KinematicsPanel(QWidget):
         while self.ranges_box.count():
             w = self.ranges_box.takeAt(0).widget()
             if w is not None:
+                w.hide()
+                w.setParent(None)
                 w.deleteLater()
         self.bars = []
         for jr in ranges:
             used = jr.get("used_pct")
             bar = QProgressBar()
+            bar.setTextVisible(False)
+            bar.setFixedHeight(8)
             bar.setRange(0, 100)
             bar.setValue(int(round(min(100, max(0, used or 0)))))
             unit = jr.get("unit", "")
             lim = jr.get("limit")
             lim_txt = f" of {lim[0]:g} … {lim[1]:g}" if lim else ""
-            bar.setFormat(f"{jr['joint']}: {jr['min']:.3g} … {jr['max']:.3g} {unit}{lim_txt}"
-                          + (f" ({used:.0f} % used)" if used is not None else ""))
+            text = (f"{jr['joint']}: {jr['min']:.3g} … {jr['max']:.3g} {unit}{lim_txt}"
+                    + (f" ({used:.0f} % of the range used)" if used is not None else ""))
+            lab = QLabel(text)
+            lab.setWordWrap(True)
+            self.ranges_box.addWidget(lab)
+            bar.setToolTip(text)
             self.ranges_box.addWidget(bar)
             self.bars.append(bar)
 

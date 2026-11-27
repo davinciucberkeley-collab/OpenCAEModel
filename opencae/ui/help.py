@@ -31,7 +31,7 @@ log = logging.getLogger("opencae.ui")
 ENGINE_GROUPS = ("Project", "Model", "Materials", "Mesh", "Loads", "Run", "Motion", "Results", "Assumptions",
                  "Session")
 GROUPS = ENGINE_GROUPS + ("Projects", "Parameters", "View", "Python", "More")
-SECTIONS = ("commands", "cmdstart", "start", "shortcuts", "stored")
+SECTIONS = ("commands", "start", "shortcuts", "stored", "cmdstart")
 SECTION_TITLES = {"commands": "Commands", "cmdstart": "Getting started with commands", "start": "Getting started", "shortcuts": "Keyboard shortcuts",
                   "stored": "Where things are stored"}
 
@@ -328,7 +328,7 @@ class HelpDialog(QDialog):
         cl.addWidget(self.empty)
         self.pages.addWidget(cmd)
         self.browsers: dict = {}
-        for key, fn in (("cmdstart", commands_start_html), ("start", getting_started_html), ("shortcuts", shortcuts_html), ("stored", stored_html)):
+        for key, fn in (("start", getting_started_html), ("shortcuts", shortcuts_html), ("stored", stored_html), ("cmdstart", commands_start_html)):
             tb = QTextBrowser()
             if key == "cmdstart":
                 tb.setOpenLinks(False)

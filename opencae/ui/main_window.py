@@ -104,7 +104,7 @@ class MainWindow(QMainWindow):
 
     # extension panels: each module exposes install(main_window); a failing one is logged, never fatal
     EXTENSIONS = ("opencae.ui.jobs", "opencae.ui.assembly", "opencae.ui.console", "opencae.ui.drone.tracker", "opencae.ui.drone.ux",
-                  "opencae.ui.hub_view", "opencae.ui.help")
+                  "opencae.ui.hub_view", "opencae.ui.help", "opencae.ui.console2")
 
     def _install_extensions(self) -> None:
         import importlib
