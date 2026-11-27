@@ -9,7 +9,12 @@ Method (see the plan, "Prescribed motion"):
   (linear solve on MuJoCo's forward dynamics) so that the joint acceleration equals the commanded one; after the
   step the prescribed coordinates are reset to the exact command. Free joints see the prescribed motion through
   the full mass matrix;
-* couplings are MuJoCo joint-equality constraints; their violation is reported every step.
+* couplings are MuJoCo joint-equality constraints; their violation is reported every step;
+* motors (2.0, ``opencae.assembly.motors``): an effort driver on a motor joint is clipped to +-T_avail(w), the DC
+  torque-speed line at the current joint speed (evaluated once per time step, at the start of the step); the
+  applied (clipped) torque is recorded as ``joint_effort`` and the command as ``driver_command``. A prescribed
+  motor joint records the torque the motion needs (``joint_effort``); ``motors.motor_check`` compares it with the
+  line. A rotor inertia is reflected onto the joint as armature J N^2 (see ``build``).
 """
 from __future__ import annotations
 
@@ -36,6 +41,22 @@ ASSUMPTIONS = (
     "violation reported).",
 )
 # Added only for an assembly with rotors (joints that carry a thrust model).
+def motor_note(mo, mode: str) -> str:
+    from opencae.assembly.motors import output_no_load_speed, output_stall_torque
+    vs = mo.values_status or {}
+    txt = f"Motor '{mo.name}' ({mode}): DC torque-speed line T_avail(w) = T_stall N eta (1 - |w| N / w0)"
+    try:
+        txt += (f" = {output_stall_torque(mo):.4g} N m x (1 - |w| / {output_no_load_speed(mo):.4g} rad/s) at the "
+                f"output (stall {vs.get('stall_torque_Nm', '?')}, no-load speed {vs.get('no_load_speed_rpm', '?')})")
+    except ValueError:
+        txt += " (ratings missing: not evaluated)"
+    if mo.rotor_inertia_kgm2:
+        txt += (f"; rotor inertia reflected as armature J N^2 = {mo.rotor_inertia_kgm2 * mo.gear_ratio ** 2:.4g} kg m^2 "
+                f"({vs.get('rotor_inertia_kgm2', '?')}), so the joint reaction about the axis excludes the rotor's "
+                "share -J N^2 qdd")
+    return txt + ". Symmetric limit in both directions, no current / voltage / thermal model."
+
+
 ROTOR_NOTE = ("Rotor drivers move the rotor discs kinematically; thrust models are stored only, a rotor animation "
               "does not predict flight.")
 
@@ -83,6 +104,8 @@ class _Sim:
         self.warnings: list[str] = []
         self.messages: list[str] = []  # MuJoCo warnings captured during the run
         self.viol = 0.0
+        self.applied: dict = {}  # joint id -> effort applied this step (clipped for motor joints)
+        self.saturated: dict = {}  # joint id -> number of steps the motor limit was active
         self._init_state()
 
     # ---- state -----------------------------------------------------------
@@ -134,8 +157,19 @@ class _Sim:
             d.xfrc_applied[k, 3:] += M + np.cross(p - d.xipos[k], F)  # transfer to the COM
 
     def apply_efforts(self, t: float) -> None:
+        motors = self.bm.motors
         for ji in self.bm.effort:
-            self.d.qfrc_applied[ji.dadr] = ji.driver.profile.value_at(t)
+            cmd = ji.driver.profile.value_at(t)
+            mo = motors.get(ji.joint.id)
+            if mo is not None:
+                from opencae.assembly.motors import torque_available
+                lim = torque_available(mo, self.d.qvel[ji.dadr] / ji.qs)
+                val = float(np.clip(cmd, -lim, lim))
+                if val != cmd:
+                    self.saturated[ji.joint.id] = self.saturated.get(ji.joint.id, 0) + 1
+                cmd = val
+            self.applied[ji.joint.id] = cmd
+            self.d.qfrc_applied[ji.dadr] = cmd
 
     def solve_dynamics(self, t: float) -> None:
         """Leave ``d`` in a consistent forward state at time ``t`` (prescribed state set, loads and efforts
@@ -203,7 +237,7 @@ class _Sim:
                 if ji.prescribed:
                     eff = float(self.tau[self.kin.index(ji)])
                 elif ji.effort_driven:
-                    eff = float(ji.driver.profile.value_at(t))
+                    eff = float(self.applied.get(jid, ji.driver.profile.value_at(t)))
                 else:
                     eff = 0.0
             else:
@@ -274,6 +308,16 @@ def _meta(bm: BuiltModel, project, study, sim: _Sim, wall: float, viol_max: floa
         assumptions.append(f"Coupling '{c.name}': q_follower = {c.ratio:g} x q_leader. {c.note}".strip())
     if asm.couplings:
         assumptions.append(COUPLING_ACCURACY_NOTE)
+    motors = []
+    for jid, mo in bm.motors.items():
+        d = drivers.get(jid)
+        mode = ("torque-limited (command clipped to the torque-speed line)" if d is not None and d.mode == "effort"
+                else "prescribed (required torque recorded)" if d is not None
+                else "coupled follower" if jid in cpl_of else "not driven")
+        motors.append({"id": mo.id, "name": mo.name, "joint": jid, "mode": mode, "motor": mo.to_dict(),
+                       "armature_kgm2": (mo.rotor_inertia_kgm2 or 0.0) * mo.gear_ratio ** 2,
+                       "saturated_steps": int(sim.saturated.get(jid, 0))})
+        assumptions.append(motor_note(mo, mode.split(" (")[0]))
     return {
         "study": study.name, "study_id": study.id, "project": project.name,
         "backend": {"name": "MuJoCo", "version": backend.version()},
@@ -301,7 +345,7 @@ def _meta(bm: BuiltModel, project, study, sim: _Sim, wall: float, viol_max: floa
                               "name": c.name} for c in asm.components if asm.body_of_component(c.id) is not None},
         "thrust_models": [t.to_dict() for t in asm.thrust_models],
         "constraint_violation_max": viol_max,
-        "assumptions": assumptions, "warnings": list(sim.warnings),
+        "motors": motors, "assumptions": assumptions, "warnings": list(sim.warnings),
         "n_steps": int(round(S.duration_s / S.dt_s)), "wall_time_s": wall,
     }
 

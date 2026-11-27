@@ -4,4 +4,5 @@
 lives in :mod:`opencae.mbd`.
 """
 from opencae.assembly.model import (GROUND, AppliedLoad, Assembly, Component, Coupling, Driver, Joint,  # noqa: F401
-                                    MassProps, MBDSettings, Profile, RigidBody, ThrustModel, get_mbd, set_mbd)
+                                    MassProps, MBDSettings, Motor, Profile, RigidBody, ThrustModel, get_mbd,
+                                    set_mbd)

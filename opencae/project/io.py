@@ -25,7 +25,7 @@ from opencae.utilities.logging_setup import get_logger
 
 log = get_logger("project.io")
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 FILE_FORMAT = "opencae-studio-project"
 PROJECT_SUFFIX = ".ocae"
 
@@ -52,8 +52,16 @@ def _migrate_2_to_3(doc: dict) -> dict:
     return {**doc, "schema_version": 3, "project": proj}
 
 
+def _migrate_3_to_4(doc: dict) -> dict:
+    """v4 (Studio 2.0) adds the assumption ledger of the command engine. Old projects get an empty one; nothing
+    else changes (motors in the assembly default to none)."""
+    proj = dict(doc["project"])
+    proj.setdefault("assumptions", [])
+    return {**doc, "schema_version": 4, "project": proj}
+
+
 # migrations[v] converts a dict of schema v -> v+1
-MIGRATIONS: dict[int, Callable[[dict], dict]] = {1: _migrate_1_to_2, 2: _migrate_2_to_3}
+MIGRATIONS: dict[int, Callable[[dict], dict]] = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4}
 
 
 LEGACY_FLOW_SOLVER_NOTE = ("The flow solver of this study was switched to OpenFOAM when the project was opened "

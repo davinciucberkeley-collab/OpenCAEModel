@@ -7,7 +7,11 @@ output). Bodies are emitted as a kinematic tree in the reference configuration (
   it (the world origin for grounded bodies);
 * joint ``axis`` is the (possibly reversed) assembly-frame axis; the joint position is the body origin;
 * inertia is given by ``fullinertia`` about the COM in assembly axes;
-* a fixed joint is a body without joint (welded); a coupling is a MuJoCo joint equality constraint.
+* a fixed joint is a body without joint (welded); a coupling is a MuJoCo joint equality constraint;
+* a motor (``Assembly.motors``) with a rotor inertia J and gear ratio N adds the reflected rotor inertia J N^2 to
+  its joint as MuJoCo ``armature`` (a pure inertia on that degree of freedom, not part of any body: the joint
+  reaction about the axis therefore excludes the torque that accelerates the rotor, -J N^2 qdd); the motor's
+  housing mass is part of the stator body's CAD mass properties.
 """
 from __future__ import annotations
 
@@ -77,6 +81,7 @@ class BuiltModel:
     loads: list  # AppliedLoad
     warnings: list = field(default_factory=list)
     body_mass_kg: dict = field(default_factory=dict)
+    motors: dict = field(default_factory=dict)  # joint id -> Motor (2.0: motor-limited torque, reflected inertia)
 
 
 # --------------------------------------------------------------------------- validation
@@ -158,6 +163,19 @@ def validate_mbd(project, study) -> list[str]:
                 break
             seen.add(cur)
 
+    # motors: a torque-driven motor joint is limited by the torque-speed line, which needs both ratings
+    for mo in asm.motors:
+        d = by_joint.get(mo.joint, [None])[0]
+        if d is not None and d.mode == "effort":
+            miss = [w for k, w in (("stall_torque_Nm", "stall torque"), ("no_load_speed_rpm", "no-load speed"))
+                    if getattr(mo, k) is None]
+            if miss:
+                out.append(f"motor '{mo.name}' drives its joint by torque but has no {' and no '.join(miss)}: give "
+                           "them (assign motor ... stall=.. noload=..) so the torque can be limited")
+        if mo.rotor_inertia_kgm2 is not None and not (np.isfinite(mo.rotor_inertia_kgm2)
+                                                      and mo.rotor_inertia_kgm2 >= 0):
+            out.append(f"motor '{mo.name}': rotor inertia must be >= 0")
+
     # loads
     for ld in S.loads:
         if asm.body(ld.body) is None:
@@ -221,6 +239,7 @@ def build_model(project, study) -> BuiltModel:
     us = get_unit_system(project.unit_system)
     s = 1.0 / us.length_from_si  # model length unit -> m
     drivers = {d.joint: d for d in S.drivers}
+    motors = {mo.joint: mo for mo in getattr(asm, "motors", []) if asm.joint(mo.joint) is not None}
 
     child_joint = {j.child: j for j in asm.joints}
     kids: dict[str, list[Joint]] = {}
@@ -249,6 +268,9 @@ def build_model(project, study) -> BuiltModel:
             jname = f"j{counters['joint']}"
             attrs = f'name="{jname}" type="{"hinge" if joint.kind == "revolute" else "slide"}" ' \
                     f'axis="{_fmt(joint.z_axis())}" pos="0 0 0" damping="{joint.damping:.17g}"'
+            mot = motors.get(joint.id)
+            if mot is not None and mot.rotor_inertia_kgm2:
+                attrs += f' armature="{float(mot.rotor_inertia_kgm2) * float(mot.gear_ratio) ** 2:.17g}"'
             drv = drivers.get(joint.id)
             if joint.limits is not None and not (drv is not None and drv.mode in PRESCRIBED_MODES):
                 q = 1.0 if joint.kind == "revolute" else s
@@ -333,4 +355,4 @@ def build_model(project, study) -> BuiltModel:
     return BuiltModel(model=model, mujoco=mujoco, project_name=project.name, settings=S, assembly=asm,
                       unit_length=us.length, length_from_si=us.length_from_si, body_mj=body_mj_real, com0_m=com0,
                       origin0_m=org0, joints=joints, couplings=couplings, kinematic=kinematic, effort=effort,
-                      determined=determined, loads=list(S.loads), body_mass_kg=masses)
+                      determined=determined, loads=list(S.loads), body_mass_kg=masses, motors=motors)

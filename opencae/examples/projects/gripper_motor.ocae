@@ -1,0 +1,989 @@
+{
+  "format": "opencae-studio-project",
+  "schema_version": 4,
+  "project": {
+    "name": "Two-finger gripper with built-in motor",
+    "unit_system": "mm-N-s",
+    "geometry": {
+      "features": [
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "box",
+            "dx": 80.0,
+            "dy": 20.0,
+            "dz": 20.0,
+            "position": [
+              -40.0,
+              -20.0,
+              -10.0
+            ]
+          },
+          "name": "Box 1",
+          "id": "feat_7763e563",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "cylinder",
+            "radius": 12.0,
+            "height": 25.0,
+            "position": [
+              -30.0,
+              0.0,
+              10.0
+            ]
+          },
+          "name": "Cylinder 2",
+          "id": "feat_0dc395e4",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "box",
+            "dx": 4.0,
+            "dy": 60.0,
+            "dz": 10.0,
+            "position": [
+              -32.0,
+              0,
+              -5.0
+            ]
+          },
+          "name": "Box 3",
+          "id": "feat_53a214e1",
+          "suppressed": false
+        },
+        {
+          "kind": "primitive",
+          "params": {
+            "shape": "box",
+            "dx": 4.0,
+            "dy": 60.0,
+            "dz": 10.0,
+            "position": [
+              28.0,
+              0,
+              -5.0
+            ]
+          },
+          "name": "Box 4",
+          "id": "feat_96d0ce7d",
+          "suppressed": false
+        }
+      ],
+      "body_names": {
+        "feat_7763e563": "Palm",
+        "feat_0dc395e4": "Motor",
+        "feat_53a214e1": "Left finger",
+        "feat_96d0ce7d": "Right finger"
+      },
+      "hidden_bodies": [],
+      "assemblies": {}
+    },
+    "materials": [
+      {
+        "name": "Structural steel (example, S235/ASTM A36-like)",
+        "youngs_modulus": 200000000000.0,
+        "poissons_ratio": 0.3,
+        "density": 7850.0,
+        "yield_strength": 250000000.0,
+        "thermal_expansion": 1.2e-05,
+        "id": "mat_steel",
+        "is_example": true,
+        "notes": "Example values (typical handbook figures). Verify against certified material data for your alloy, temper and temperature before relying on results.",
+        "thermal_conductivity": 50.0,
+        "specific_heat": 470.0,
+        "category": "",
+        "source": "",
+        "estimated": [],
+        "uncertainty": {},
+        "strengths": {},
+        "orthotropic": null,
+        "temperature_table": []
+      },
+      {
+        "name": "Aluminium alloy (example, 6061-T6-like)",
+        "youngs_modulus": 68900000000.0,
+        "poissons_ratio": 0.33,
+        "density": 2700.0,
+        "yield_strength": 276000000.0,
+        "thermal_expansion": 2.36e-05,
+        "id": "mat_al6061",
+        "is_example": true,
+        "notes": "Example values (typical handbook figures). Verify against certified material data for your alloy, temper and temperature before relying on results.",
+        "thermal_conductivity": 167.0,
+        "specific_heat": 896.0,
+        "category": "",
+        "source": "",
+        "estimated": [],
+        "uncertainty": {},
+        "strengths": {},
+        "orthotropic": null,
+        "temperature_table": []
+      },
+      {
+        "name": "Titanium alloy (example, Ti-6Al-4V-like)",
+        "youngs_modulus": 113800000000.0,
+        "poissons_ratio": 0.342,
+        "density": 4430.0,
+        "yield_strength": 880000000.0,
+        "thermal_expansion": 8.6e-06,
+        "id": "mat_ti64",
+        "is_example": true,
+        "notes": "Example values (typical handbook figures). Verify against certified material data for your alloy, temper and temperature before relying on results.",
+        "thermal_conductivity": 6.7,
+        "specific_heat": 526.3,
+        "category": "",
+        "source": "",
+        "estimated": [],
+        "uncertainty": {},
+        "strengths": {},
+        "orthotropic": null,
+        "temperature_table": []
+      }
+    ],
+    "studies": [
+      {
+        "name": "A - motor closing (prescribed)",
+        "id": "study_89b3993d",
+        "body_ids": [
+          "feat_7763e563",
+          "feat_0dc395e4",
+          "feat_53a214e1",
+          "feat_96d0ce7d"
+        ],
+        "assignments": [
+          {
+            "body": "feat_7763e563",
+            "material": "mat_al6061"
+          },
+          {
+            "body": "feat_0dc395e4",
+            "material": "mat_steel"
+          },
+          {
+            "body": "feat_53a214e1",
+            "material": "mat_al6061"
+          },
+          {
+            "body": "feat_96d0ce7d",
+            "material": "mat_al6061"
+          }
+        ],
+        "mesh_settings": {
+          "body": "feat_7763e563",
+          "element_order": 2,
+          "size_max": 0.0,
+          "size_min": 0.0,
+          "curvature_points": 12,
+          "optimize": true,
+          "refinements": [],
+          "element_shape": "tet",
+          "sizing_mode": "size",
+          "target_elements": 0,
+          "target_tolerance": 0.1,
+          "algorithm_2d": 6,
+          "algorithm_3d": 1,
+          "growth_rate": 0.0,
+          "smoothing_steps": 1,
+          "quality_threshold": 0.1,
+          "hex_formulation": "enhanced",
+          "bl_layers": 0,
+          "bl_first": 0.0,
+          "bl_growth": 1.2,
+          "bl_edges": [],
+          "assembly_mesh": "conformal"
+        },
+        "mesh": {
+          "file": "",
+          "mesh_id": "",
+          "geometry_hash": "",
+          "settings_hash": "",
+          "stats": {},
+          "geometry_scope": "all"
+        },
+        "constraints": [],
+        "loads": [],
+        "analysis": {
+          "analysis_type": "mbd",
+          "solver": "calculix",
+          "threads": 2,
+          "write_ip_stress": true,
+          "title": "Multibody dynamics",
+          "n_modes": 10,
+          "freq_min": 0.0,
+          "time_total": 100.0,
+          "time_step": 1.0,
+          "initial_temperature": 20.0,
+          "temperature_source_study": "",
+          "reference_temperature": 20.0,
+          "nonlinear_geometry": false,
+          "fluid_name": "Air (20 \u00b0C)",
+          "fluid_density": 1.204,
+          "fluid_viscosity": 1.813e-05,
+          "flow_model": "laminar",
+          "cfd_iterations": 2000,
+          "cfd_cfl": 100.0,
+          "cfd_residual": -6.0,
+          "turbulence_intensity": 0.05,
+          "turbulent_viscosity_ratio": 10.0,
+          "cfd_dimension": "3d",
+          "cfd_face": "",
+          "ref_area": 0.0,
+          "ref_velocity": 0.0,
+          "operating_temperature": null,
+          "cfd_solver": "openfoam"
+        },
+        "interactions": [],
+        "results": {
+          "directory": "",
+          "jobname": "",
+          "mesh_id": "",
+          "setup_hash": "",
+          "completed": false,
+          "solver_version": "",
+          "wall_time_s": 0.0,
+          "summary": {},
+          "finished_at": ""
+        },
+        "notes": "Trapezoidal speed profile on the motor joint: 0 -> 0.8727 rad/s in 0.1 s, hold, back to 0 at 0.5 s (closing angle 20 deg), prescribed (kinematic). The joint effort is the torque the motor must give; 'check motor' compares it with the torque-speed line. Motor at the output: stall 1.4 N m, no-load 3.142 rad/s; reflected rotor inertia 0.004 kg m^2 (J N^2). Ideal transmission: q_right = ratio x q_left (ratio -1: mirror motion). The coupling is massless, rigid, lossless, without backlash and without friction; the right finger is driven by the constraint, not by a second motor. The motor effort reported on the left joint includes the effort that the constraint transmits to the right finger.",
+        "print_settings": {},
+        "mbd": {
+          "gravity": [
+            0.0,
+            0.0,
+            -9.80665
+          ],
+          "duration_s": 0.6,
+          "dt_s": 0.0001,
+          "output_dt_s": 0.01,
+          "drivers": [
+            {
+              "name": "Finger motor: closing",
+              "joint": "joint_2a777de0",
+              "mode": "velocity",
+              "profile": {
+                "kind": "table",
+                "value": null,
+                "t0": 0.0,
+                "t1": 1.0,
+                "v0": 0.0,
+                "v1": 0.0,
+                "table": [
+                  [
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    0.1,
+                    0.8726646259971647
+                  ],
+                  [
+                    0.4,
+                    0.8726646259971647
+                  ],
+                  [
+                    0.5,
+                    0.0
+                  ],
+                  [
+                    0.6,
+                    0.0
+                  ]
+                ]
+              },
+              "id": "drv_5489e5f1"
+            }
+          ],
+          "loads": [],
+          "integrator": "RK4",
+          "notes": ""
+        },
+        "transfer": {}
+      },
+      {
+        "name": "B - motor torque-driven (stall-limited)",
+        "id": "study_fe7dff13",
+        "body_ids": [
+          "feat_7763e563",
+          "feat_0dc395e4",
+          "feat_53a214e1",
+          "feat_96d0ce7d"
+        ],
+        "assignments": [
+          {
+            "body": "feat_7763e563",
+            "material": "mat_al6061"
+          },
+          {
+            "body": "feat_0dc395e4",
+            "material": "mat_steel"
+          },
+          {
+            "body": "feat_53a214e1",
+            "material": "mat_al6061"
+          },
+          {
+            "body": "feat_96d0ce7d",
+            "material": "mat_al6061"
+          }
+        ],
+        "mesh_settings": {
+          "body": "feat_7763e563",
+          "element_order": 2,
+          "size_max": 0.0,
+          "size_min": 0.0,
+          "curvature_points": 12,
+          "optimize": true,
+          "refinements": [],
+          "element_shape": "tet",
+          "sizing_mode": "size",
+          "target_elements": 0,
+          "target_tolerance": 0.1,
+          "algorithm_2d": 6,
+          "algorithm_3d": 1,
+          "growth_rate": 0.0,
+          "smoothing_steps": 1,
+          "quality_threshold": 0.1,
+          "hex_formulation": "enhanced",
+          "bl_layers": 0,
+          "bl_first": 0.0,
+          "bl_growth": 1.2,
+          "bl_edges": [],
+          "assembly_mesh": "conformal"
+        },
+        "mesh": {
+          "file": "",
+          "mesh_id": "",
+          "geometry_hash": "",
+          "settings_hash": "",
+          "stats": {},
+          "geometry_scope": "all"
+        },
+        "constraints": [],
+        "loads": [],
+        "analysis": {
+          "analysis_type": "mbd",
+          "solver": "calculix",
+          "threads": 2,
+          "write_ip_stress": true,
+          "title": "Multibody Dynamics (assembly motion)",
+          "n_modes": 10,
+          "freq_min": 0.0,
+          "time_total": 100.0,
+          "time_step": 1.0,
+          "initial_temperature": 20.0,
+          "temperature_source_study": "",
+          "reference_temperature": 20.0,
+          "nonlinear_geometry": false,
+          "fluid_name": "Air (20 \u00b0C)",
+          "fluid_density": 1.204,
+          "fluid_viscosity": 1.813e-05,
+          "flow_model": "laminar",
+          "cfd_iterations": 2000,
+          "cfd_cfl": 100.0,
+          "cfd_residual": -6.0,
+          "turbulence_intensity": 0.05,
+          "turbulent_viscosity_ratio": 10.0,
+          "cfd_dimension": "3d",
+          "cfd_face": "",
+          "ref_area": 0.0,
+          "ref_velocity": 0.0,
+          "operating_temperature": null,
+          "cfd_solver": "openfoam"
+        },
+        "interactions": [],
+        "results": {
+          "directory": "",
+          "jobname": "",
+          "mesh_id": "",
+          "setup_hash": "",
+          "completed": false,
+          "solver_version": "",
+          "wall_time_s": 0.0,
+          "summary": {},
+          "finished_at": ""
+        },
+        "notes": "Torque command 2 N m on the motor joint (above the output stall torque 1.4 N m): the applied torque is clipped to the motor's torque-speed line, so the finger accelerates from rest at T_stall_out / I_total and approaches the no-load speed 3.142 rad/s. Gravity off. Motor at the output: stall 1.4 N m, no-load 3.142 rad/s; reflected rotor inertia 0.004 kg m^2 (J N^2). Ideal transmission: q_right = ratio x q_left (ratio -1: mirror motion). The coupling is massless, rigid, lossless, without backlash and without friction; the right finger is driven by the constraint, not by a second motor. The motor effort reported on the left joint includes the effort that the constraint transmits to the right finger.",
+        "print_settings": {},
+        "mbd": {
+          "gravity": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "duration_s": 0.06,
+          "dt_s": 2e-05,
+          "output_dt_s": 0.001,
+          "drivers": [
+            {
+              "name": "Finger motor: torque command",
+              "joint": "joint_2a777de0",
+              "mode": "effort",
+              "profile": {
+                "kind": "constant",
+                "value": 2.0,
+                "t0": 0.0,
+                "t1": 1.0,
+                "v0": 0.0,
+                "v1": 0.0,
+                "table": null
+              },
+              "id": "drv_af2d567e"
+            }
+          ],
+          "loads": [],
+          "integrator": "RK4",
+          "notes": ""
+        },
+        "transfer": {}
+      },
+      {
+        "name": "C - static hold with fingertip load",
+        "id": "study_6218f9bd",
+        "body_ids": [
+          "feat_7763e563",
+          "feat_0dc395e4",
+          "feat_53a214e1",
+          "feat_96d0ce7d"
+        ],
+        "assignments": [
+          {
+            "body": "feat_7763e563",
+            "material": "mat_al6061"
+          },
+          {
+            "body": "feat_0dc395e4",
+            "material": "mat_steel"
+          },
+          {
+            "body": "feat_53a214e1",
+            "material": "mat_al6061"
+          },
+          {
+            "body": "feat_96d0ce7d",
+            "material": "mat_al6061"
+          }
+        ],
+        "mesh_settings": {
+          "body": "feat_7763e563",
+          "element_order": 2,
+          "size_max": 0.0,
+          "size_min": 0.0,
+          "curvature_points": 12,
+          "optimize": true,
+          "refinements": [],
+          "element_shape": "tet",
+          "sizing_mode": "size",
+          "target_elements": 0,
+          "target_tolerance": 0.1,
+          "algorithm_2d": 6,
+          "algorithm_3d": 1,
+          "growth_rate": 0.0,
+          "smoothing_steps": 1,
+          "quality_threshold": 0.1,
+          "hex_formulation": "enhanced",
+          "bl_layers": 0,
+          "bl_first": 0.0,
+          "bl_growth": 1.2,
+          "bl_edges": [],
+          "assembly_mesh": "conformal"
+        },
+        "mesh": {
+          "file": "",
+          "mesh_id": "",
+          "geometry_hash": "",
+          "settings_hash": "",
+          "stats": {},
+          "geometry_scope": "all"
+        },
+        "constraints": [],
+        "loads": [],
+        "analysis": {
+          "analysis_type": "mbd",
+          "solver": "calculix",
+          "threads": 2,
+          "write_ip_stress": true,
+          "title": "Multibody Dynamics (assembly motion)",
+          "n_modes": 10,
+          "freq_min": 0.0,
+          "time_total": 100.0,
+          "time_step": 1.0,
+          "initial_temperature": 20.0,
+          "temperature_source_study": "",
+          "reference_temperature": 20.0,
+          "nonlinear_geometry": false,
+          "fluid_name": "Air (20 \u00b0C)",
+          "fluid_density": 1.204,
+          "fluid_viscosity": 1.813e-05,
+          "flow_model": "laminar",
+          "cfd_iterations": 2000,
+          "cfd_cfl": 100.0,
+          "cfd_residual": -6.0,
+          "turbulence_intensity": 0.05,
+          "turbulent_viscosity_ratio": 10.0,
+          "cfd_dimension": "3d",
+          "cfd_face": "",
+          "ref_area": 0.0,
+          "ref_velocity": 0.0,
+          "operating_temperature": null,
+          "cfd_solver": "openfoam"
+        },
+        "interactions": [],
+        "results": {
+          "directory": "",
+          "jobname": "",
+          "mesh_id": "",
+          "setup_hash": "",
+          "completed": false,
+          "solver_version": "",
+          "wall_time_s": 0.0,
+          "summary": {},
+          "finished_at": ""
+        },
+        "notes": "Prescribed hold at the closing angle with an explicit outward force on each fingertip (no contact model), gravity off. The motor must hold both fingers through the transmission: 2 F L. Motor at the output: stall 1.4 N m, no-load 3.142 rad/s; reflected rotor inertia 0.004 kg m^2 (J N^2). Ideal transmission: q_right = ratio x q_left (ratio -1: mirror motion). The coupling is massless, rigid, lossless, without backlash and without friction; the right finger is driven by the constraint, not by a second motor. The motor effort reported on the left joint includes the effort that the constraint transmits to the right finger.",
+        "print_settings": {},
+        "mbd": {
+          "gravity": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "duration_s": 0.1,
+          "dt_s": 1e-05,
+          "output_dt_s": 0.001,
+          "drivers": [
+            {
+              "name": "Finger motor: hold",
+              "joint": "joint_2a777de0",
+              "mode": "position",
+              "profile": {
+                "kind": "constant",
+                "value": 0.3490658503988659,
+                "t0": 0.0,
+                "t1": 1.0,
+                "v0": 0.0,
+                "v1": 0.0,
+                "table": null
+              },
+              "id": "drv_e3cc1dad"
+            }
+          ],
+          "loads": [
+            {
+              "name": "Left fingertip load",
+              "body": "rb_84ffaf19",
+              "point": [
+                -30.0,
+                60.0,
+                0.0
+              ],
+              "force_N": [
+                -5.0,
+                0.0,
+                0.0
+              ],
+              "moment_Nm": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "frame": "body",
+              "profile": null,
+              "note": "outward (away from the other finger)",
+              "id": "load_606f7c43"
+            },
+            {
+              "name": "Right fingertip load",
+              "body": "rb_bcea694d",
+              "point": [
+                30.0,
+                60.0,
+                0.0
+              ],
+              "force_N": [
+                5.0,
+                0.0,
+                0.0
+              ],
+              "moment_Nm": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "frame": "body",
+              "profile": null,
+              "note": "outward (away from the other finger)",
+              "id": "load_1f59efc1"
+            }
+          ],
+          "integrator": "RK4",
+          "notes": ""
+        },
+        "transfer": {}
+      }
+    ],
+    "active_study": "study_89b3993d",
+    "description": "The two-finger gripper with its motor modelled: a 24 mm x 25 mm motor can stands on the palm, coaxial with the left-finger pivot (x = -30 mm), assigned as the motor (merged into the palm; the left hinge is on its axis). Motor values are illustrative example values, not a datasheet: stall 0.01 N m, no-load 6000 rpm, gearbox 200:1 at 0.7 efficiency, rotor inertia 1e-07 kg m^2. Study A: prescribed closing. B: torque command above the stall torque (motor-limited). C: static hold with fingertip loads.",
+    "assembly": {
+      "components": [
+        {
+          "name": "Palm",
+          "body_id": "feat_7763e563",
+          "placement": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ],
+          "source": "box primitive",
+          "id": "comp_ec34f658"
+        },
+        {
+          "name": "Motor",
+          "body_id": "feat_0dc395e4",
+          "placement": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ],
+          "source": "cylinder primitive",
+          "id": "comp_7e1b5146"
+        },
+        {
+          "name": "Left finger",
+          "body_id": "feat_53a214e1",
+          "placement": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ],
+          "source": "box primitive",
+          "id": "comp_5a3a63e5"
+        },
+        {
+          "name": "Right finger",
+          "body_id": "feat_96d0ce7d",
+          "placement": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ],
+          "source": "box primitive",
+          "id": "comp_2f991355"
+        }
+      ],
+      "bodies": [
+        {
+          "name": "Palm",
+          "component_ids": [
+            "comp_ec34f658",
+            "comp_7e1b5146"
+          ],
+          "grounded": true,
+          "mass": {
+            "mass_kg": 0.17518140839044755,
+            "com": [
+              -15.203909342805936,
+              -4.932030219064688,
+              11.40293200710445
+            ],
+            "inertia_kgm2": [
+              [
+                4.012618810159779e-05,
+                1.3136177672184325e-05,
+                2.9556399762414736e-05
+              ],
+              [
+                1.3136177672184325e-05,
+                0.00011835599522742258,
+                -9.852133254138242e-06
+              ],
+              [
+                2.9556399762414736e-05,
+                -9.852133254138242e-06,
+                9.913952031139332e-05
+              ]
+            ],
+            "source": "cad",
+            "density_kg_m3": null,
+            "note": "sum of 2 components"
+          },
+          "manual": null,
+          "id": "rb_8bbcd040"
+        },
+        {
+          "name": "Left finger",
+          "component_ids": [
+            "comp_5a3a63e5"
+          ],
+          "grounded": false,
+          "mass": {
+            "mass_kg": 0.0064800000000000005,
+            "com": [
+              -30.0,
+              30.0,
+              0.0
+            ],
+            "inertia_kgm2": [
+              [
+                1.998e-06,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                6.264000000000001e-08,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.95264e-06
+              ]
+            ],
+            "source": "cad",
+            "density_kg_m3": 2700.0,
+            "note": "BRepGProp volume properties of 1 body(ies); density of the assigned material"
+          },
+          "manual": null,
+          "id": "rb_84ffaf19"
+        },
+        {
+          "name": "Right finger",
+          "component_ids": [
+            "comp_2f991355"
+          ],
+          "grounded": false,
+          "mass": {
+            "mass_kg": 0.0064800000000000005,
+            "com": [
+              30.0,
+              30.0,
+              0.0
+            ],
+            "inertia_kgm2": [
+              [
+                1.998e-06,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                6.264000000000001e-08,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.95264e-06
+              ]
+            ],
+            "source": "cad",
+            "density_kg_m3": 2700.0,
+            "note": "BRepGProp volume properties of 1 body(ies); density of the assigned material"
+          },
+          "manual": null,
+          "id": "rb_bcea694d"
+        }
+      ],
+      "joints": [
+        {
+          "name": "Left hinge",
+          "kind": "revolute",
+          "parent": "rb_8bbcd040",
+          "child": "rb_84ffaf19",
+          "origin": [
+            -30.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "reversed": true,
+          "x_axis": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "limits": [
+            -0.17453292519943295,
+            0.5235987755982988
+          ],
+          "initial_q": 0.0,
+          "initial_qd": 0.0,
+          "damping": 0.0,
+          "id": "joint_2a777de0"
+        },
+        {
+          "name": "Right hinge",
+          "kind": "revolute",
+          "parent": "rb_8bbcd040",
+          "child": "rb_bcea694d",
+          "origin": [
+            30.0,
+            0,
+            0
+          ],
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "reversed": true,
+          "x_axis": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "limits": [
+            -0.5235987755982988,
+            0.17453292519943295
+          ],
+          "initial_q": 0.0,
+          "initial_qd": 0.0,
+          "damping": 0.0,
+          "id": "joint_8498ca4e"
+        }
+      ],
+      "couplings": [
+        {
+          "name": "Finger transmission",
+          "leader": "joint_2a777de0",
+          "follower": "joint_8498ca4e",
+          "ratio": -1.0,
+          "note": "Ideal transmission: q_right = ratio x q_left (ratio -1: mirror motion). The coupling is massless, rigid, lossless, without backlash and without friction; the right finger is driven by the constraint, not by a second motor. The motor effort reported on the left joint includes the effort that the constraint transmits to the right finger.",
+          "id": "cpl_f584597b"
+        }
+      ],
+      "thrust_models": [],
+      "motors": [
+        {
+          "name": "Finger motor",
+          "component_ids": [
+            "comp_7e1b5146"
+          ],
+          "stator_body": "rb_8bbcd040",
+          "rotor_body": "rb_84ffaf19",
+          "joint": "joint_2a777de0",
+          "origin": [
+            -30.0,
+            0.0,
+            22.5
+          ],
+          "axis": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "stall_torque_Nm": 0.01,
+          "no_load_speed_rpm": 6000.0,
+          "rated_torque_Nm": 0.0025,
+          "gear_ratio": 200.0,
+          "efficiency": 0.7,
+          "rotor_inertia_kgm2": 1e-07,
+          "values_status": {
+            "stall_torque_Nm": "user",
+            "no_load_speed_rpm": "user",
+            "rated_torque_Nm": "user",
+            "gear_ratio": "user",
+            "efficiency": "user",
+            "rotor_inertia_kgm2": "user"
+          },
+          "note": "Illustrative example values (not a datasheet). motor axis detected: axis of the 1 coaxial cylindrical face(s) of 'Motor' (68 % of its surface, radius 12, length 25) (confidence 1.00)",
+          "id": "motor_f3b1c391"
+        }
+      ]
+    },
+    "assumptions": []
+  }
+}

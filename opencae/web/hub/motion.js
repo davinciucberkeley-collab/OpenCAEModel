@@ -4,6 +4,10 @@
  * track per body (x y z mm + quaternion w x y z per frame), joints, rotors, channels. Nothing is computed here: the
  * page only plays back stored results. WebGL (three.js, from /vendor) when opts.webgl is true and a context can be
  * made; otherwise 2-D canvas views (front, side, top: orthographic, flat shaded, painter sorted) that need no GPU.
+ *
+ * data.kinematics (opencae/mbd/kinematics.py, optional): path traces of the tracked points (polylines coloured by
+ * speed, drawn in both renderers, toggle "Path traces") and the Kinematics panel (explanation sentences, joint range
+ * bars, transmission ratios, mechanical advantage, gaps). Its numbers and sentences are computed by the backend.
  */
 (function (global) {
   'use strict';
@@ -58,6 +62,20 @@
     '.hm-notes summary{cursor:pointer;font-weight:600;color:var(--hm-ink)}.hm-notes ul{margin:6px 0 4px;padding-left:18px}.hm-notes li{margin:2px 0}',
     '.hm-empty{border:1px dashed var(--hm-rule);border-radius:8px;padding:22px 18px;background:var(--hm-bg2)}',
     '.hm-empty b{display:block;font:600 15px var(--fd,system-ui,sans-serif);margin-bottom:6px}',
+    '.hm-kin{border:1px solid var(--hm-rule);border-radius:8px;background:var(--hm-bg2);padding:8px 14px 10px}',
+    '.hm-kin>summary{cursor:pointer;font:600 14px var(--fd,system-ui,sans-serif);color:var(--hm-ink)}',
+    '.hm-kin h4{margin:12px 0 4px;font:600 12.5px var(--fd,system-ui,sans-serif);color:var(--hm-ink2);letter-spacing:.03em;text-transform:uppercase}',
+    '.hm-kin ul{margin:4px 0;padding-left:18px}.hm-kin li{margin:3px 0}',
+    '.hm-kin table{border-collapse:collapse;font-size:12.5px;width:100%}.hm-kin td,.hm-kin th{padding:3px 8px 3px 0;text-align:left;vertical-align:baseline;border-bottom:1px solid var(--hm-rule)}',
+    '.hm-kin th{color:var(--hm-ink3);font-weight:500}.hm-kin td.n{font-family:var(--fm,"IBM Plex Mono",Consolas,monospace);font-variant-numeric:tabular-nums;white-space:nowrap}',
+    '.hm-range{display:grid;grid-template-columns:minmax(90px,170px) 1fr auto;gap:8px;align-items:center;margin:4px 0;font-size:12.5px}',
+    '.hm-rbar{position:relative;height:12px;border-radius:6px;background:rgba(120,150,190,.18);border:1px solid var(--hm-rule)}',
+    '.hm-rused{position:absolute;top:0;bottom:0;border-radius:6px;background:var(--hm-acc2);opacity:.85}',
+    '.hm-rnow{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:var(--hm-acc);border-radius:2px}',
+    '.hm-rzero{position:absolute;top:0;bottom:0;width:1px;background:var(--hm-ink3);opacity:.7}',
+    '.hm-rv{font-family:var(--fm,"IBM Plex Mono",Consolas,monospace);color:var(--hm-ink2);white-space:nowrap}',
+    '.hm-kbtn{background:var(--hm-bg);color:var(--hm-ink);border:1px solid var(--hm-rule);border-radius:5px;padding:1px 8px;cursor:pointer;font:inherit;font-size:12px}.hm-kbtn:hover{border-color:var(--hm-acc2)}',
+    '.hm-ramp{display:inline-block;width:70px;height:9px;border-radius:5px;vertical-align:middle;border:1px solid var(--hm-rule);background:linear-gradient(90deg,#3b82f6,#22c7b8,#f4d03f,#f08a3c,#e8453c)}',
     '@media (max-width:640px){.hm-bar{gap:6px 8px}.hm-view{height:clamp(220px,34vh,320px)}}'
   ].join('\n');
 
@@ -105,6 +123,13 @@
   function lengthLabel(mm) {
     if (mm >= 1000) return fmt(mm / 1000, mm % 1000 === 0 ? 0 : 1).replace(/\.0$/, '') + ' m';
     return fmt(mm, mm < 1 ? 2 : 0).replace(/\.0+$/, '') + ' mm';
+  }
+  var RAMP = [[59, 130, 246], [34, 199, 184], [244, 208, 63], [240, 138, 60], [232, 69, 60]];   // slow ... fast
+  function rampRGB(f, out) {
+    f = f < 0 ? 0 : f > 1 ? 1 : f;
+    var x = f * (RAMP.length - 1), i = Math.min(RAMP.length - 2, Math.floor(x)), u = x - i, a = RAMP[i], b = RAMP[i + 1];
+    out[0] = a[0] + (b[0] - a[0]) * u; out[1] = a[1] + (b[1] - a[1]) * u; out[2] = a[2] + (b[2] - a[2]) * u;
+    return out;
   }
   function bsearch(arr, x) {      // largest i with arr[i] <= x (clamped to 0..n-2)
     var lo = 0, hi = arr.length - 1;
@@ -185,7 +210,22 @@
         M.followKeys.push({ key: b.poseKey, body: b, label: b.poseKey === 'aircraft' ? 'Aircraft' : b.name });
       }
     });
+    M.kin = prepareKin(data.kinematics, M);
     return M;
+  }
+
+  // path traces: one polyline per drawn tracked point (frame k of the path = frame k of the poses), coloured by speed
+  function prepareKin(K, M) {
+    if (!K || !K.points || !K.paths) return null;
+    var paths = [], tmp = [0, 0, 0], vmax = K.speed_max > 0 ? K.speed_max : 1;
+    K.points.forEach(function (p) {
+      if (!p.draw || !K.paths[p.id]) return;
+      var P = new Float32Array(b64buf(K.paths[p.id])), n = P.length / 3, sp = K.speed[p.id] || [], col = new Float32Array(n * 3), k;
+      if (n !== M.n || n < 2) return;
+      for (k = 0; k < n; k++) { rampRGB((sp[k] || 0) / vmax, tmp); col[k * 3] = tmp[0] / 255; col[k * 3 + 1] = tmp[1] / 255; col[k * 3 + 2] = tmp[2] / 255; }
+      paths.push({ id: p.id, name: p.name, color: p.color, P: P, col: col, n: n, speed: sp });
+    });
+    return { data: K, paths: paths, vmax: vmax };
   }
 
   var _q = new Float64Array(7);
@@ -457,6 +497,29 @@
         ctx.moveTo(q[ia * 2], q[ia * 2 + 1]); ctx.lineTo(q[ib * 2], q[ib * 2 + 1]); ctx.lineTo(q[ic * 2], q[ic * 2 + 1]); ctx.closePath();
       }
       if (started) { ctx.fillStyle = col; ctx.strokeStyle = col; ctx.fill(); ctx.stroke(); }
+      // 3b. path traces coloured by speed (the part already travelled is drawn thicker), and the tracked points
+      if (S.kin && S.showPaths()) {
+        var kp = S.kin.paths, pi, kk, c3 = [0, 0, 0];
+        ctx.lineCap = 'round';
+        for (pi = 0; pi < kp.length; pi++) {
+          var pp = kp[pi], PP = pp.P, cur = fr.pathIdx;
+          for (kk = 0; kk + 1 < pp.n; kk++) {
+            rampRGB((pp.speed[kk] || 0) / S.kin.vmax, c3);
+            ctx.strokeStyle = 'rgba(' + (c3[0] | 0) + ',' + (c3[1] | 0) + ',' + (c3[2] | 0) + ',' + (kk < cur ? 1 : 0.4) + ')';
+            ctx.lineWidth = kk < cur ? 3 : 1.8;
+            ctx.beginPath();
+            ctx.moveTo(sx(PP[kk * 3], PP[kk * 3 + 1], PP[kk * 3 + 2]), sy(PP[kk * 3], PP[kk * 3 + 1], PP[kk * 3 + 2]));
+            ctx.lineTo(sx(PP[kk * 3 + 3], PP[kk * 3 + 4], PP[kk * 3 + 5]), sy(PP[kk * 3 + 3], PP[kk * 3 + 4], PP[kk * 3 + 5]));
+            ctx.stroke();
+          }
+          var pos = fr.pathPos[pi];
+          if (pos) {
+            ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(10,16,20,0.95)'; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(sx(pos[0], pos[1], pos[2]), sy(pos[0], pos[1], pos[2]), 4.5, 0, 6.2832); ctx.fill(); ctx.stroke();
+          }
+        }
+        ctx.lineCap = 'butt';
+      }
       // 4. joints: axis marker and label
       var jm = fr.joints;
       ctx.font = '11px system-ui,Segoe UI,sans-serif';
@@ -557,6 +620,20 @@
     scene.add(gridH);
     // trajectory line
     var trackLine = null;
+    // kinematic path traces: a dim full line, a bright line for the part already travelled, a marker at the point
+    var pathObjs = ((S.kin && S.kin.paths) || []).map(function (pp) {
+      var posA = new T.BufferAttribute(pp.P, 3), colA = new T.BufferAttribute(pp.col, 3);
+      var full = new T.BufferGeometry(), done = new T.BufferGeometry();
+      full.setAttribute('position', posA); full.setAttribute('color', colA);
+      done.setAttribute('position', posA); done.setAttribute('color', colA);      // shared buffers, own draw range
+      var lnFull = new T.Line(full, new T.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.4, depthTest: false }));
+      var lnDone = new T.Line(done, new T.LineBasicMaterial({ vertexColors: true, depthTest: false }));
+      var mk = new T.BufferGeometry();
+      mk.setAttribute('position', new T.BufferAttribute(new Float32Array(3), 3));
+      var pts = new T.Points(mk, new T.PointsMaterial({ color: 0xffffff, size: 9, sizeAttenuation: false, depthTest: false }));
+      [lnFull, lnDone, pts].forEach(function (o) { o.frustumCulled = false; o.renderOrder = 9; scene.add(o); });
+      return { full: lnFull, done: lnDone, mk: pts, geo: full, doneGeo: done, mkgeo: mk };
+    });
     // joint markers
     var jointObjs = (S.joints || []).map(function (J) {
       var geo = new T.BufferGeometry();
@@ -637,6 +714,15 @@
         if (vec.z > 1 || vec.z < -1) tg.style.display = 'none';
         else { tg.style.display = ''; tg.style.left = ((vec.x * 0.5 + 0.5) * size.w) + 'px'; tg.style.top = ((-vec.y * 0.5 + 0.5) * size.h) + 'px'; }
       }
+      var showP = S.kin && S.showPaths();
+      for (k = 0; k < pathObjs.length; k++) {
+        var po2 = pathObjs[k];
+        po2.full.visible = po2.done.visible = po2.mk.visible = !!showP;
+        if (!showP) continue;
+        po2.doneGeo.setDrawRange(0, Math.min(S.kin.paths[k].n, fr.pathIdx + 1));
+        var pos = fr.pathPos[k];
+        if (pos) { var pa = po2.mkgeo.attributes.position; pa.setXYZ(0, pos[0], pos[1], pos[2]); pa.needsUpdate = true; }
+      }
       controls.update();
       renderer.render(scene, camera);
     }
@@ -647,6 +733,7 @@
       destroy: function () {
         if (ro) ro.disconnect();
         controls.dispose();
+        pathObjs.forEach(function (o) { o.geo.dispose(); o.doneGeo.dispose(); o.mkgeo.dispose(); o.full.material.dispose(); o.done.material.dispose(); o.mk.material.dispose(); });
         meshes.forEach(function (m) { m.mesh.geometry.dispose(); m.mesh.material.dispose(); if (m.edge) { m.edge.geometry.dispose(); m.edge.material.dispose(); } });
         renderer.dispose();
         if (renderer.forceContextLoss) { try { renderer.forceContextLoss(); } catch (e) { /* ignore */ } }
@@ -832,6 +919,142 @@
     };
   }
 
+  /* ------------------------------------------------------------------------------------------ kinematics panel */
+  function makeKinPanel(K, M, S, plot) {
+    var box = h('details', 'hm-kin');
+    box.open = true;
+    box.setAttribute('data-hm', 'kinematics');
+    box.appendChild(h('summary', '', 'Kinematics: how it moves and why'));
+    var live = [];
+    function button(text, fn) { var b = h('button', 'hm-kbtn', text); b.type = 'button'; b.addEventListener('click', fn); return b; }
+    function section(title) { var d = h('div'); d.appendChild(h('h4', '', title)); box.appendChild(d); return d; }
+    function plotBtn(name, label) {
+      return button(label || 'Plot', function () { if (plot && plot.select(name)) { var pb = document.querySelector('.hm-plotbox'); if (pb && pb.scrollIntoView) pb.scrollIntoView({ block: 'nearest' }); } });
+    }
+    if (K.error) { box.appendChild(h('div', '', K.error)); return { el: box, update: function () { } }; }
+
+    var sec = section('Explanation (built only from the computed numbers)');
+    var ul = h('ul'); ul.setAttribute('data-hm', 'explanation');
+    (K.explanation || []).forEach(function (t) { ul.appendChild(h('li', '', t)); });
+    if (!(K.explanation || []).length) ul.appendChild(h('li', '', 'Nothing moves enough to explain.'));
+    sec.appendChild(ul);
+
+    if ((K.joint_ranges || []).length) {
+      sec = section('Joint range used');
+      K.joint_ranges.forEach(function (r) {
+        var row = h('div', 'hm-range'), lab = h('span', '', r.joint), bar = h('div', 'hm-rbar'), val = h('span', 'hm-rv');
+        var lo, hi, span;
+        if (r.limit) { lo = r.limit[0]; hi = r.limit[1]; }
+        else { span = (r.max - r.min) || 1; lo = r.min - span * 0.15; hi = r.max + span * 0.15; }
+        span = (hi - lo) || 1;
+        var used = h('div', 'hm-rused');
+        used.style.left = (100 * (r.min - lo) / span) + '%'; used.style.width = Math.max(0.8, 100 * (r.max - r.min) / span) + '%';
+        bar.appendChild(used);
+        if (lo < 0 && hi > 0) { var z = h('div', 'hm-rzero'); z.style.left = (100 * (0 - lo) / span) + '%'; bar.appendChild(z); }
+        var now = h('div', 'hm-rnow'); bar.appendChild(now);
+        bar.setAttribute('data-hm', 'range-bar');
+        bar.title = r.limit ? 'limits ' + fmt(lo) + ' to ' + fmt(hi) + ' ' + r.unit : 'no limits set';
+        val.textContent = fmt(r.min) + ' to ' + fmt(r.max) + ' ' + r.unit + (r.used_pct != null ? ' (' + fmt(r.used_pct, 1) + ' % of the range)' : '');
+        row.appendChild(lab); row.appendChild(bar); row.appendChild(val); sec.appendChild(row);
+        var ch = null;
+        M.channels.forEach(function (c) { if (c.group === r.joint && /^(angle|position)$/.test(c.name.split(': ')[1] || '')) ch = c; });
+        live.push({ now: now, lo: lo, span: span, ch: ch });
+      });
+      sec.appendChild(h('div', 'hm-rnote', 'Blue: range used; orange marker: now; the bar spans the joint limits.'));
+    }
+
+    if ((K.transmission || []).length) {
+      sec = section('Transmission');
+      var t1 = h('table');
+      K.transmission.forEach(function (t) {
+        var tr = h('tr');
+        tr.appendChild(h('td', '', t.from + ' → ' + t.to));
+        tr.appendChild(h('td', 'n', t.ratio == null ? 'not moving' : 'ratio ' + fmt(t.ratio, 2)));
+        tr.appendChild(h('td', 'n', 'set ' + fmt(t.ratio_set, 2)));
+        t1.appendChild(tr);
+      });
+      sec.appendChild(t1);
+    }
+
+    if ((K.mechanical_advantage || []).length) {
+      sec = section('Mechanical advantage (virtual work, lossless)');
+      var t2 = h('table');
+      K.mechanical_advantage.forEach(function (m) {
+        var tr = h('tr'), steady = m.mean != null && (m.max - m.min) <= 0.01 * Math.abs(m.mean);
+        tr.appendChild(h('td', '', m.name + (m.kind === 'shared' ? ' (each, pressing equally)' : '')));
+        tr.appendChild(h('td', '', 'per ' + m.driver));
+        tr.appendChild(h('td', 'n', m.mean == null ? '-' : (steady ? fmt(m.mean) : fmt(m.min) + ' to ' + fmt(m.max)) + ' ' + m.unit.replace('N m', 'N·m')));
+        var c = h('td'); c.appendChild(plotBtn(m.name + ': mechanical advantage')); tr.appendChild(c);
+        t2.appendChild(tr);
+      });
+      sec.appendChild(t2);
+    }
+
+    if ((K.distances || []).length) {
+      sec = section('Gaps and distances');
+      var t3 = h('table');
+      K.distances.forEach(function (d) {
+        var tr = h('tr');
+        tr.appendChild(h('td', '', d.name));
+        tr.appendChild(h('td', 'n', fmt(d.start) + ' → ' + fmt(d.end) + ' mm'));
+        tr.appendChild(h('td', 'n', 'smallest ' + fmt(d.min) + ' mm at ' + fmt(d.t_min, 2) + ' s'));
+        var c = h('td'); c.appendChild(plotBtn(d.name, 'Plot gap')); tr.appendChild(c);
+        t3.appendChild(tr);
+      });
+      sec.appendChild(t3);
+    }
+
+    var drawn = (K.points || []).filter(function (p) { return p.shape !== 'point'; });
+    if (drawn.length) {
+      sec = section('Tracked points');
+      var t4 = h('table'), hd = h('tr');
+      ['point', 'path', 'length mm', 'radius mm', 'peak speed mm/s', ''].forEach(function (x) { hd.appendChild(h('th', '', x)); });
+      t4.appendChild(hd);
+      drawn.forEach(function (p) {
+        var tr = h('tr'), nm = h('td', '', p.name);
+        if (p.draw) { var sw = h('i'); sw.style.cssText = 'display:inline-block;width:9px;height:9px;border-radius:5px;margin-right:6px;background:' + p.color; nm.insertBefore(sw, nm.firstChild); }
+        tr.appendChild(nm);
+        tr.appendChild(h('td', '', p.shape + (p.aliased ? ' (too fast to draw)' : '')));
+        tr.appendChild(h('td', 'n', fmt(p.path_length_mm)));
+        tr.appendChild(h('td', 'n', p.radius_mm == null ? '-' : fmt(p.radius_mm)));
+        tr.appendChild(h('td', 'n', fmt(p.peak_speed_mm_s)));
+        var c = h('td'); c.appendChild(plotBtn(p.name + ': speed', 'Plot speed')); tr.appendChild(c);
+        t4.appendChild(tr);
+      });
+      sec.appendChild(t4);
+    }
+
+    if ((K.events || []).length) {
+      sec = section('Events');
+      var ue = h('ul');
+      K.events.forEach(function (e) {
+        var li = h('li');
+        li.appendChild(button('t = ' + fmt(e.t, 3) + ' s', function () { S.seek(e.t); }));
+        li.appendChild(document.createTextNode(' ' + e.text));
+        ue.appendChild(li);
+      });
+      sec.appendChild(ue);
+    }
+    var note = h('div', 'hm-rnote', K.basis || ''); note.style.textAlign = 'left'; note.style.marginTop = '8px';
+    box.appendChild(note);
+    if ((K.assumptions || []).length) {
+      var ua = h('ul'); ua.style.color = 'var(--hm-ink3)'; ua.style.fontSize = '12px';
+      K.assumptions.forEach(function (a) { ua.appendChild(h('li', '', a)); });
+      box.appendChild(ua);
+    }
+    return {
+      el: box,
+      update: function (tau) {
+        live.forEach(function (l) {
+          if (!l.ch) { l.now.style.display = 'none'; return; }
+          var v = chanAt(M, l.ch, tau);
+          if (v == null) return;
+          l.now.style.left = Math.min(100, Math.max(0, 100 * (v - l.lo) / l.span)) + '%';
+        });
+      }
+    };
+  }
+
   /* ------------------------------------------------------------------------------------------ mount */
   function jointMode(j) {
     if (j.mode === 'prescribed' || j.mode === 'torque-driven') return j.mode;
@@ -886,6 +1109,8 @@
     root.appendChild(live);
     var plotBox = h('div', 'hm-plotbox');
     root.appendChild(plotBox);
+    var kinPanel = null, kinHost = h('div');
+    root.appendChild(kinHost);
     var notesEl = h('details', 'hm-notes');
 
     // playback state
@@ -911,6 +1136,15 @@
     var lblFollow = h('label', 'hm-lbl'); lblFollow.appendChild(document.createTextNode('Camera ')); lblFollow.appendChild(selFollow);
     [bPlay, bBack, bFwd, lblSpeed, lblLoop, scrub, tm, bReset].forEach(function (x) { bar.appendChild(x); });
     if (M.followKeys.length) bar.appendChild(lblFollow);
+    var cbPaths = h('input'); cbPaths.type = 'checkbox'; cbPaths.checked = true; cbPaths.setAttribute('data-hm', 'paths-toggle');
+    var lblPaths = h('label', 'hm-lbl'); lblPaths.title = 'Path of each tracked point; colour = speed';
+    lblPaths.appendChild(cbPaths); lblPaths.appendChild(document.createTextNode('Path traces '));
+    var ramp = h('span', 'hm-ramp'); lblPaths.appendChild(ramp);
+    var rampTxt = h('span', 'hm-rnote', ''); rampTxt.style.margin = '0'; lblPaths.appendChild(rampTxt);
+    if (M.kin && M.kin.paths.length) {
+      rampTxt.textContent = '0 to ' + fmt(M.kin.vmax) + ' mm/s';
+      bar.appendChild(lblPaths);
+    }
 
     // default camera: follow the aircraft when it travels far compared with its size
     var travel = M.span / M.size;
@@ -948,7 +1182,7 @@
       return { j: j, name: j.name, mode: mode, color: MODE_COLOR[mode || 'other'], parent: j.parent_body ? M.byId[j.parent_body] : null, o: [0, 0, 0], a: [0, 0, 1] };
     });
     var S = {
-      follow: follow, joints: Jlist, followPos: st.followPos, phases: data.phases || [], events: data.events || [],
+      follow: follow, joints: Jlist, kin: M.kin, showPaths: function () { return cbPaths.checked; }, followPos: st.followPos, phases: data.phases || [], events: data.events || [],
       dirty: function () { st.dirty = true; },
       seek: function (t) { seek(t); },
       pause: function () { pause(); },
@@ -982,6 +1216,11 @@
     }
     plot = makePlot(plotBox, M, S);
     if (!M.channels.length) plotBox.style.display = 'none';
+    if (data.kinematics && (data.kinematics.explanation || data.kinematics.error)) {
+      kinPanel = makeKinPanel(data.kinematics, M, S, plot);
+      kinHost.appendChild(kinPanel.el);
+    }
+    cbPaths.addEventListener('change', function () { st.dirty = true; });
 
     var wantGL = opts.webgl !== false && !!opts.webgl;
     if (wantGL) {
@@ -1067,11 +1306,23 @@
         if (pm) { bodyMatrix(M, pm, tau, tmp, true); apply(tmp, J.j.origin, J.o); rotv(tmp, J.j.axis, J.a); }
         else { J.o[0] = J.j.origin[0]; J.o[1] = J.j.origin[1]; J.o[2] = J.j.origin[2]; J.a[0] = J.j.axis[0]; J.a[1] = J.j.axis[1]; J.a[2] = J.j.axis[2]; }
       }
-      return { joints: jm, track: track };
+      // path traces: frame index of the playhead and the tracked points' positions now
+      var pidx = 0, ppos = [];
+      if (M.kin) {
+        pidx = M.n < 2 ? 0 : bsearch(M.t, tau);
+        if (tau >= M.T1 - 1e-12) pidx = M.n - 1;
+        var j2 = Math.min(pidx + 1, M.n - 1), w2 = j2 === pidx ? 0 : (tau - M.t[pidx]) / (M.t[j2] - M.t[pidx]);
+        M.kin.paths.forEach(function (pp, pi) {
+          var a = pidx * 3, b = j2 * 3, P = pp.P;
+          ppos[pi] = [P[a] * (1 - w2) + P[b] * w2, P[a + 1] * (1 - w2) + P[b + 1] * w2, P[a + 2] * (1 - w2) + P[b + 2] * w2];
+        });
+      }
+      return { joints: jm, track: track, pathIdx: pidx, pathPos: ppos };
     }
     function updateReadouts() {
       var tau = st.tau, i = M.n < 2 ? 0 : bsearch(M.t, tau);
       if (tau >= M.T1 - 1e-12) i = M.n - 1;
+      if (kinPanel) kinPanel.update(tau);
       tm.textContent = 't = ' + tau.toFixed(3) + ' s / ' + M.T1.toFixed(3) + ' s · frame ' + (i + 1) + '/' + M.n;
       scrub.value = M.T1 > M.T0 ? Math.round((tau - M.T0) / (M.T1 - M.T0) * 1000) : 0;
       chipJoint.forEach(function (c) {
@@ -1123,10 +1374,12 @@
     handle.getState = function () {
       var cv = renderer ? renderer.canvases() : [];
       return { kind: data.kind, renderer: renderer ? renderer.kind : null, t: st.tau, T: M.T1, playing: st.playing, speed: st.speed, frames: frames,
-        nFrames: M.n, bodies: M.bodies.length, canvases: cv.length, follow: st.followKey };
+        nFrames: M.n, bodies: M.bodies.length, canvases: cv.length, follow: st.followKey,
+        paths: M.kin ? M.kin.paths.length : 0, pathsOn: !!(M.kin && cbPaths.checked), kinPanel: !!kinPanel };
     };
     handle.renderNow = function () { st.dirty = true; };
     handle.selectChannel = function (name) { return plot.select(name); };
+    handle.setPaths = function (on) { cbPaths.checked = !!on; st.dirty = true; };
     return handle;
   }
 

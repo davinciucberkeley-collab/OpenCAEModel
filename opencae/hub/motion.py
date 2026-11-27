@@ -470,6 +470,9 @@ def _studio(project: dict, run: str, meshes: bool) -> dict:
         notes.append("Rotor discs are drawn spinning at a slowed rate proportional to the stored speed (the "
                      "stored samples are too sparse to show thousands of rpm).")
 
+    kin, kin_events = _kinematics(session, study, res, rdir, idx, t, meshes, notes)
+    if kin_events is not None:
+        ch += kin_events["channels"]
     notes += list(meta.get("assumptions", []))
     notes += [f"Warning from the solver: {w}" for w in meta.get("warnings", [])]
     notes.append(f"Largest coupling-constraint error over the run: {meta.get('constraint_violation_max', 0.0):.3g}.")
@@ -482,7 +485,8 @@ def _studio(project: dict, run: str, meshes: bool) -> dict:
                       "joints, drivers and loads as set in the project (inputs are the user's model, not "
                       "measurements)").replace("  ", " "),
             "notes": notes, "t": _r(t, 6), "bodies": bodies, "poses": poses, "joints": joints, "channels": ch,
-            "rotors": rotors, "disclaimer": None,
+            "rotors": rotors, "disclaimer": None, "kinematics": kin,
+            "events": kin_events["events"] if kin_events else [],
             "scene": {"up": "z", "units": "mm", "ground_z_mm": None, "extent_mm": _extent(trn)},
             "study": {"id": study.id, "name": study.name, "duration_s": meta.get("settings", {}).get("duration_s"),
                       "backend": bk, "wall_time_s": meta.get("wall_time_s")},
@@ -490,6 +494,78 @@ def _studio(project: dict, run: str, meshes: bool) -> dict:
             "project_id": project.get("id"),
             "studies": [{"id": x.id, "name": x.name, "has_result": (_result_dir(session, x) / "mbd.npz").exists()}
                         for x in session.project.studies if getattr(x, "mbd", None)]}
+
+
+_KIN = _LRU(6)
+PATH_COLORS = ["#ffd166", "#06d6a0", "#ef476f", "#8ecae6", "#c77dff", "#f78c6b", "#9bf6ff", "#bdb2ff"]
+
+
+def _kinematics(session, study, res, rdir: Path, idx, t, meshes: bool, notes: list):
+    """(payload dict or None, {"channels", "events"} or None). The kinematic analysis of the stored result (the stored
+    ``kinematics.json`` when it is newer than the result, else computed here from the result, never written by a GET).
+    A failure is reported in the notes and in ``kinematics.error``; it never breaks the motion payload."""
+    from opencae.mbd import kinematics as KIN
+    try:
+        stamp = _stamp(rdir / "mbd.npz", rdir / KIN.JSON_NAME, session.data_dir / KIN.POINTS_NAME)
+        stored = KIN.is_fresh(rdir)
+        rep = _KIN.build(stamp, lambda: KIN.load_or_analyse(session.project, study, res, session=session))
+    except Exception as exc:  # noqa: BLE001 - say what failed, keep the motion
+        msg = f"The kinematic analysis failed: {type(exc).__name__}: {exc}"
+        notes.append(msg)
+        return {"error": msg, "explanation": [], "points": []}, None
+    n = len(rep["t"])
+    stride = max(1, int(math.ceil(n / max(len(idx), 1))))
+    ch = KIN.channels(rep, idx)
+    ev = [{"t": float(e["t"]), "text": e["text"]} for e in rep["events"]]
+    if not meshes:
+        return None, {"channels": ch, "events": ev}
+    pts = []
+    paths, speed = {}, {}
+    vmax = 0.0
+    for k, p in enumerate(rep["points"]):
+        if not p.get("show", True):
+            continue
+        pid = p["id"]
+        turn = rep["turn_per_sample_deg"][pid] * stride
+        draw = (rep["path_length_mm"][pid] > 0 and rep["shape"][pid] != "point"
+                and not (rep["aliased"][pid] or turn > math.degrees(KIN.ALIAS_TURN_RAD)))
+        pts.append({"id": pid, "name": p["name"], "body": p["body_name"], "kind": p["kind"],
+                    "color": PATH_COLORS[len(pts) % len(PATH_COLORS)], "draw": bool(draw),
+                    "shape": rep["shape"][pid], "aliased": bool(rep["aliased"][pid]),
+                    "path_length_mm": rep["path_length_mm"][pid], "radius_mm": rep["radius_of_curvature"][pid],
+                    "peak_speed_mm_s": rep["peak_speed"][pid]["value"], "t_peak_speed_s": rep["peak_speed"][pid]["t"]})
+        if draw:
+            paths[pid] = b64_f32(np.asarray(rep["paths"][pid])[idx].ravel())
+            speed[pid] = _r(np.asarray(rep["speed"][pid])[idx], 4)
+            vmax = max(vmax, float(np.max(rep["speed"][pid])))
+    ma = [{k: m[k] for k in ("name", "kind", "driver", "unit", "min", "max", "mean", "start", "end")}
+          for m in rep["mechanical_advantage"]]
+    dist = [{k: d[k] for k in ("name", "kind", "start", "end", "min", "t_min", "max", "t_max")}
+            for d in rep["distances"]]
+    notes.append("Kinematics: " + rep.get("basis", KIN.BASIS))
+    kin = {"basis": rep.get("basis", KIN.BASIS), "stored": bool(stored), "explanation": list(rep["explanation"]),
+           "points": pts, "paths": paths, "speed": speed, "speed_max": vmax, "unit": "mm",
+           "joint_ranges": rep["joint_ranges"], "transmission": rep["transmission"], "mechanical_advantage": ma,
+           "distances": dist, "events": ev, "workspace": rep["workspace"], "assumptions": rep.get("assumptions", []),
+           "channels": [c["name"] for c in ch]}
+    return _clean(kin), {"channels": ch, "events": ev}
+
+
+def _clean(x):
+    """JSON-safe copy (NaN / inf -> None, numpy -> python)."""
+    if isinstance(x, dict):
+        return {k: _clean(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_clean(v) for v in x]
+    if isinstance(x, np.ndarray):
+        return _clean(x.tolist())
+    if isinstance(x, (np.floating, float)):
+        return float(x) if math.isfinite(float(x)) else None
+    if isinstance(x, np.integer):
+        return int(x)
+    if isinstance(x, np.bool_):
+        return bool(x)
+    return x
 
 
 def _extent(trn: dict) -> Optional[list]:

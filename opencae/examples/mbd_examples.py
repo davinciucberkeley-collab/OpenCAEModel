@@ -1,8 +1,10 @@
-"""Assembly + multibody examples: a two-finger gripper and a four-rotor drone assembly.
+"""Assembly + multibody examples: a two-finger gripper, the same gripper with a built-in motor, and a four-rotor
+drone assembly.
 
     python -m opencae.examples.mbd_examples [--out DIR]
 
-writes ``gripper.ocae`` and ``drone_rotors.ocae`` (with their ``_data`` folders) to ``opencae/examples/projects``.
+writes ``gripper.ocae``, ``gripper_motor.ocae`` and ``drone_rotors.ocae`` (with their ``_data`` folders) to
+``opencae/examples/projects``.
 Studies are saved unsolved: results are produced by running them (``opencae.mbd.run_study``).
 
 Both examples use the same implementation: bodies from CAD primitives, mass properties from the B-rep and the
@@ -48,6 +50,20 @@ DRONE = dict(
     rotor_r=25.0, rotor_t=2.0,  # disc on the housing, z in [18, 20]
     rpm=6000.0, ramp_s=0.5, duration_s=1.0,
     material="mat_al6061",
+)
+
+# Gripper with a built-in motor (2.0): a cylindrical can on top of the palm, coaxial with the left-finger pivot.
+# The ratings are ILLUSTRATIVE example values (status "user"), not a datasheet: every motor check on this example
+# says it is not a verified pass. The can is a solid steel cylinder standing in for the motor housing (its CAD
+# mass is that of solid steel, heavier than a real motor of that size).
+GRIPPER_MOTOR = dict(
+    radius=12.0, height=25.0,  # can on the palm top face (z = palm dz / 2), axis +z through the left pivot
+    material="mat_steel",
+    stall_torque_Nm=0.01, no_load_speed_rpm=6000.0, rated_torque_Nm=0.0025,  # at the motor shaft
+    gear_ratio=200.0, efficiency=0.7, rotor_inertia_kgm2=1.0e-7,
+    command_torque_Nm=2.0,  # study B: more than the stall torque at the output (1.4 N m): the motor limits it
+    b_duration_s=0.06, b_dt_s=2e-5,
+    a_ramp_s=0.1, a_time_s=0.5,  # study A: trapezoidal speed profile, closing angle reached at a_time_s
 )
 
 TRANSMISSION_NOTE = ("Ideal transmission: q_right = ratio x q_left (ratio -1: mirror motion). The coupling is "
@@ -248,11 +264,102 @@ def build_drone_rotors(directory: Path = DEFAULT_OUT, name: str = "drone_rotors"
     return s.save(Path(directory) / f"{name}.ocae")
 
 
+def build_gripper_motor(directory: Path = DEFAULT_OUT, name: str = "gripper_motor") -> Path:
+    """The gripper of :func:`build_gripper` with a built-in motor: the motor can is a CAD component placed on the
+    palm, assigned as the motor (``opencae.assembly.motors.assign_motor``): it is merged into the palm (stator)
+    and the left hinge is created on its detected axis. Studies A (prescribed closing), B (torque-driven,
+    limited by the motor's torque-speed line), C (static hold with fingertip loads)."""
+    from opencae.assembly.motors import assign_motor, output_no_load_speed, output_stall_torque
+    g, gm = GRIPPER, GRIPPER_MOTOR
+    L, b, h, p = g["L"], g["b"], g["h"], g["p"]
+    s = Session()
+    s.new("Two-finger gripper with built-in motor", "mm-N-s")
+    px, py, pz = g["palm"]
+    s.project.description = (
+        f"The two-finger gripper with its motor modelled: a {2 * gm['radius']:g} mm x {gm['height']:g} mm motor can "
+        f"stands on the palm, coaxial with the left-finger pivot (x = -{p:g} mm), assigned as the motor (merged into "
+        f"the palm; the left hinge is on its axis). Motor values are illustrative example values, not a datasheet: "
+        f"stall {gm['stall_torque_Nm']:g} N m, no-load {gm['no_load_speed_rpm']:g} rpm, gearbox "
+        f"{gm['gear_ratio']:g}:1 at {gm['efficiency']:g} efficiency, rotor inertia {gm['rotor_inertia_kgm2']:g} "
+        "kg m^2. Study A: prescribed closing. B: torque command above the stall torque (motor-limited). "
+        "C: static hold with fingertip loads.")
+    _, palm = _body(s, "Palm", "box", {"dx": px, "dy": py, "dz": pz, "position": [-px / 2, -py, -pz / 2]},
+                    g["material"], grounded=True)
+    motor_f, _ = _body(s, "Motor", "cylinder", {"radius": gm["radius"], "height": gm["height"],
+                                                "position": [-p, 0.0, pz / 2]}, gm["material"])
+    _, left = _body(s, "Left finger", "box", {"dx": h, "dy": L, "dz": b, "position": [-p - h / 2, 0, -b / 2]},
+                    g["material"])
+    _, right = _body(s, "Right finger", "box", {"dx": h, "dy": L, "dz": b, "position": [p - h / 2, 0, -b / 2]},
+                     g["material"])
+    asm: Assembly = s.project.assembly
+    problems = update_body_masses(s.project, bodies=s.bodies)
+    assert not problems, problems
+    motor_comp = next(c for c in asm.components if c.body_id == motor_f.id)
+    motor, _notes = assign_motor(
+        s.project, s, motor_comp.id, driven=left.id, name="Finger motor",
+        **{k: gm[k] for k in ("stall_torque_Nm", "no_load_speed_rpm", "rated_torque_Nm", "gear_ratio",
+                              "efficiency", "rotor_inertia_kgm2")})
+    motor.note = ("Illustrative example values (not a datasheet). " + motor.note).strip()
+    lo, hi = math.radians(g["limit_open_deg"]), math.radians(g["limit_closed_deg"])
+    jl = asm.joint(motor.joint)
+    jl.name = "Left hinge"
+    jl.set_axis([0, 0, 1], reversed_=True)  # q > 0 closes (tips towards each other), as in the plain gripper
+    jl.limits = [-lo, hi]
+    jr = Joint(name="Right hinge", kind="revolute", parent=palm.id, child=right.id, origin=[p, 0, 0],
+               axis=[0, 0, 1], reversed=True, limits=[-hi, lo])
+    asm.joints.append(jr)
+    asm.couplings.append(Coupling(name="Finger transmission", leader=jl.id, follower=jr.id, ratio=g["ratio"],
+                                  note=TRANSMISSION_NOTE))
+    problems = update_body_masses(s.project, bodies=s.bodies)
+    assert not problems and not asm.validate(), (problems, asm.validate())
+
+    closed = math.radians(g["closed_deg"])
+    t_out, w_out = output_stall_torque(motor), output_no_load_speed(motor)
+    tr, te = gm["a_ramp_s"], gm["a_time_s"]
+    wc = closed / (te - tr)  # trapezoid: area = wc (te - tr) = closing angle
+    motor_txt = (f"Motor at the output: stall {t_out:.4g} N m, no-load {w_out:.4g} rad/s; reflected rotor inertia "
+                 f"{gm['rotor_inertia_kgm2'] * gm['gear_ratio'] ** 2:.4g} kg m^2 (J N^2). ")
+    F = g["tip_force_N"]
+    tip = [(-p, L, 0.0), (p, L, 0.0)]
+    _mbd_study(s, "A - motor closing (prescribed)", True,
+               f"Trapezoidal speed profile on the motor joint: 0 -> {wc:.4g} rad/s in {tr:g} s, hold, back to 0 at "
+               f"{te:g} s (closing angle {g['closed_deg']:g} deg), prescribed (kinematic). The joint effort is the "
+               "torque the motor must give; 'check motor' compares it with the torque-speed line. "
+               + motor_txt + TRANSMISSION_NOTE,
+               MBDSettings(drivers=[Driver(name="Finger motor: closing", joint=jl.id, mode="velocity",
+                                           profile=Profile("table", table=[[0.0, 0.0], [tr, wc], [te - tr, wc],
+                                                                           [te, 0.0], [te + 0.1, 0.0]]))],
+                           duration_s=te + 0.1, dt_s=1e-4, output_dt_s=1e-2, gravity=[0.0, 0.0, -9.80665]))
+    _mbd_study(s, "B - motor torque-driven (stall-limited)", False,
+               f"Torque command {gm['command_torque_Nm']:g} N m on the motor joint (above the output stall torque "
+               f"{t_out:.4g} N m): the applied torque is clipped to the motor's torque-speed line, so the finger "
+               f"accelerates from rest at T_stall_out / I_total and approaches the no-load speed {w_out:.4g} rad/s. "
+               "Gravity off. " + motor_txt + TRANSMISSION_NOTE,
+               MBDSettings(drivers=[Driver(name="Finger motor: torque command", joint=jl.id, mode="effort",
+                                           profile=Profile("constant", value=gm["command_torque_Nm"]))],
+                           duration_s=gm["b_duration_s"], dt_s=gm["b_dt_s"], output_dt_s=1e-3,
+                           gravity=[0.0, 0.0, 0.0]))
+    _mbd_study(s, "C - static hold with fingertip load", False,
+               "Prescribed hold at the closing angle with an explicit outward force on each fingertip (no contact "
+               "model), gravity off. The motor must hold both fingers through the transmission: 2 F L. "
+               + motor_txt + TRANSMISSION_NOTE,
+               MBDSettings(drivers=[Driver(name="Finger motor: hold", joint=jl.id, mode="position",
+                                           profile=Profile("constant", value=closed))],
+                           loads=[AppliedLoad(name="Left fingertip load", body=left.id, point=list(tip[0]),
+                                              force_N=[-F, 0.0, 0.0], frame="body",
+                                              note="outward (away from the other finger)"),
+                                  AppliedLoad(name="Right fingertip load", body=right.id, point=list(tip[1]),
+                                              force_N=[F, 0.0, 0.0], frame="body",
+                                              note="outward (away from the other finger)")],
+                           duration_s=0.1, dt_s=1e-5, output_dt_s=1e-3, gravity=[0.0, 0.0, 0.0]))
+    return s.save(Path(directory) / f"{name}.ocae")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(DEFAULT_OUT))
     args = ap.parse_args(argv)
-    for fn in (build_gripper, build_drone_rotors):
+    for fn in (build_gripper, build_gripper_motor, build_drone_rotors):
         print(fn(Path(args.out)))
     return 0
 

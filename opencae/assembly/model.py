@@ -346,6 +346,48 @@ class ThrustModel:
         return cls(**_pick(cls, d))
 
 
+# Evidence of a motor rating value (AGENTS.md: a requirement passes only on measured or datasheet evidence).
+MOTOR_VALUE_STATUS = ("datasheet", "measured", "estimate", "assumed", "user", "missing")
+MOTOR_RATING_FIELDS = ("stall_torque_Nm", "no_load_speed_rpm", "rated_torque_Nm", "gear_ratio", "efficiency",
+                       "rotor_inertia_kgm2")
+
+
+@dataclass
+class Motor:
+    """A built-in motor: CAD component(s) that ARE the motor housing, fixed to ``stator_body``, driving
+    ``rotor_body`` through the revolute ``joint``.
+
+    Ratings are at the MOTOR SHAFT (before the gearbox): ``stall_torque_Nm``, ``no_load_speed_rpm``,
+    ``rated_torque_Nm`` (continuous), ``rotor_inertia_kgm2``; ``gear_ratio`` N (motor turns per output turn) and
+    ``efficiency`` eta convert them to the output: torque x N x eta, speed / N, reflected inertia J N^2. For a
+    gearmotor whose datasheet gives output values, enter those with gear_ratio = 1. ``values_status`` says where
+    each value came from (datasheet | measured | estimate | assumed | user | missing)."""
+
+    name: str = ""
+    component_ids: list = field(default_factory=list)
+    stator_body: str = GROUND
+    rotor_body: str = ""
+    joint: str = ""
+    origin: list = field(default_factory=lambda: [0.0, 0.0, 0.0])  # project length unit, assembly frame
+    axis: list = field(default_factory=lambda: [0.0, 0.0, 1.0])
+    stall_torque_Nm: Optional[float] = None
+    no_load_speed_rpm: Optional[float] = None
+    rated_torque_Nm: Optional[float] = None
+    gear_ratio: float = 1.0
+    efficiency: float = 1.0
+    rotor_inertia_kgm2: Optional[float] = None
+    values_status: dict = field(default_factory=dict)
+    note: str = ""
+    id: str = field(default_factory=lambda: _new_id("motor"))
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Motor":
+        return cls(**_pick(cls, d))
+
+
 # --------------------------------------------------------------------------- assembly
 @dataclass
 class Assembly:
@@ -354,8 +396,15 @@ class Assembly:
     joints: list = field(default_factory=list)
     couplings: list = field(default_factory=list)
     thrust_models: list = field(default_factory=list)
+    motors: list = field(default_factory=list)  # Motor (2.0; missing key in older files -> [])
 
     # ---- lookup ----------------------------------------------------------
+    def motor(self, mid: str) -> Optional["Motor"]:
+        return next((m for m in self.motors if m.id == mid), None)
+
+    def motor_of_joint(self, jid: str) -> Optional["Motor"]:
+        return next((m for m in self.motors if m.joint == jid), None)
+
     def body(self, bid: str) -> Optional[RigidBody]:
         return next((b for b in self.bodies if b.id == bid), None)
 
@@ -437,6 +486,24 @@ class Assembly:
             if followers.count(jid) > 1:
                 j = self.joint(jid)
                 out.append(f"joint '{j.name if j else jid}' is the follower of more than one coupling")
+        for mo in self.motors:
+            j = self.joint(mo.joint)
+            if j is None:
+                out.append(f"motor '{mo.name}': its joint '{mo.joint}' does not exist")
+            elif j.kind != "revolute":
+                out.append(f"motor '{mo.name}': joint '{j.name}' is {j.kind}; a motor drives a revolute joint")
+            for cid in mo.component_ids:
+                if self.component(cid) is None:
+                    out.append(f"motor '{mo.name}' refers to unknown component '{cid}'")
+            if not (mo.gear_ratio and np.isfinite(mo.gear_ratio) and mo.gear_ratio > 0):
+                out.append(f"motor '{mo.name}': gear ratio must be > 0")
+            if not (np.isfinite(mo.efficiency) and 0 < mo.efficiency <= 1):
+                out.append(f"motor '{mo.name}': efficiency must be in (0, 1]")
+        jm = [mo.joint for mo in self.motors]
+        for jid in set(jm):
+            if jm.count(jid) > 1:
+                j = self.joint(jid)
+                out.append(f"joint '{j.name if j else jid}' is driven by more than one motor")
         return list(dict.fromkeys(out))
 
     def to_dict(self) -> dict:
@@ -449,7 +516,8 @@ class Assembly:
                    bodies=[RigidBody.from_dict(x) for x in d.get("bodies", [])],
                    joints=[Joint.from_dict(x) for x in d.get("joints", [])],
                    couplings=[Coupling.from_dict(x) for x in d.get("couplings", [])],
-                   thrust_models=[ThrustModel.from_dict(x) for x in d.get("thrust_models", [])])
+                   thrust_models=[ThrustModel.from_dict(x) for x in d.get("thrust_models", [])],
+                   motors=[Motor.from_dict(x) for x in d.get("motors", []) or []])
 
 
 # --------------------------------------------------------------------------- study settings

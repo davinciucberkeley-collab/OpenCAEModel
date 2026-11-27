@@ -508,11 +508,14 @@ class Project:
     active_study: str = ""
     description: str = ""
     assembly: Assembly = field(default_factory=Assembly)  # 0.4: components, bodies, joints (empty by default)
+    # 2.0 (schema v4): the assumption ledger of the command engine (opencae.engine.assumptions.Assumption as dicts)
+    assumptions: list = field(default_factory=list)
 
     def __init__(self, name: str = "Untitled", unit_system: str = DEFAULT_UNIT_SYSTEM,
                  geometry: Optional[GeometryModel] = None, materials: Optional[list[Material]] = None,
                  studies: Optional[list[Study]] = None, active_study: str = "", description: str = "",
-                 assembly: Optional[Assembly] = None, **study_fields: Any) -> None:
+                 assembly: Optional[Assembly] = None, assumptions: Optional[list] = None,
+                 **study_fields: Any) -> None:
         unknown = set(study_fields) - set(_STUDY_PROPS)
         if unknown:
             raise TypeError(f"Unknown Project fields: {sorted(unknown)}")
@@ -523,6 +526,7 @@ class Project:
         self.active_study = active_study if any(s.id == active_study for s in self.studies) else self.studies[0].id
         self.description = description
         self.assembly = assembly if assembly is not None else Assembly()
+        self.assumptions = list(assumptions) if assumptions else []
 
     # ---- active study -----------------------------------------------
     @property
