@@ -1,6 +1,7 @@
 @echo off
 rem ===========================================================================
-rem  OpenCAE Studio launcher (Windows)
+rem  OpenCAE Studio 2.0 launcher (Windows)
+rem  2.0 keeps its own settings, logs and projects in %USERPROFILE%\.opencae2 (1.0 uses .opencae).
 rem
 rem    launch_opencae.bat [project.ocae]   start the application
 rem    launch_opencae.bat --doctor         check Python, libraries and CalculiX
@@ -17,6 +18,7 @@ rem  Optional overrides:  OPENCAE_CONDA_ROOT (e.g. C:\Users\User\miniforge3)
 rem                      OPENCAE_GUI_ENV    (e.g. qt_test)
 rem ===========================================================================
 setlocal EnableExtensions
+if not defined OPENCAE_HOME set "OPENCAE_HOME=%USERPROFILE%\.opencae2"
 set "RC=1"
 set "PROJECT_DIR=%~dp0"
 if "%PROJECT_DIR:~-1%"=="\" set "PROJECT_DIR=%PROJECT_DIR:~0,-1%"
@@ -52,12 +54,12 @@ if /I "%~1"=="--acceptance" goto :acceptance
 rem ---- CalculiX quick check (the application runs a full self-test itself) -----
 python -c "from opencae.solver.launcher import find_install as f; from opencae.utilities.settings import get_setting as g; i=f(g('ccx_path'), g('ccx_extra_dll_dirs') or []); print('[OpenCAE] CalculiX:', i.label if i else 'NOT FOUND - solving disabled, see Tools > Settings')"
 
-echo [OpenCAE] Starting OpenCAE Studio ...
+echo [OpenCAE] Starting OpenCAE Studio 2.0 ...
 python -m opencae.app.main %*
 set "RC=%ERRORLEVEL%"
 if "%RC%"=="0" goto :end
 echo [OpenCAE] The application exited with code %RC%.
-echo           Log file: %USERPROFILE%\.opencae\logs\opencae.log
+echo           Log file: %OPENCAE_HOME%\logs\opencae.log
 echo           Run "launch_opencae.bat --doctor" for a full diagnosis.
 pause
 goto :end

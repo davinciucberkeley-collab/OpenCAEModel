@@ -56,7 +56,7 @@ SOLVER_STAGES = {"Decascading": 10, "Determining the structure": 20, "number of 
 class MainWindow(QMainWindow):
     def __init__(self, session: Optional[Session] = None, settings: Optional[QSettings] = None):
         super().__init__()
-        self.settings = settings or QSettings("OpenCAE", "OpenCAE Studio")
+        self.settings = settings or QSettings("OpenCAE", "OpenCAE Studio 2")
         self.session = session or Session()
         if session is None:
             self.session.new()
@@ -71,7 +71,7 @@ class MainWindow(QMainWindow):
         self._proc_buf = ""
         self._job: dict = {}
         self._current_result = "S_vm"
-        self.setWindowTitle("OpenCAE Studio")
+        self.setWindowTitle("OpenCAE Studio 2.0")
         self.setWindowIcon(icon("app"))
         self.resize(1560, 960)
         self.setDockOptions(QMainWindow.AnimatedDocks | QMainWindow.AllowTabbedDocks | QMainWindow.AllowNestedDocks)
@@ -342,7 +342,7 @@ class MainWindow(QMainWindow):
         # help
         a("guide", "User guide", self.cmd_guide, "help", "F1")
         a("ccx_help", "Installing CalculiX", lambda: D.TextDialog("Installing CalculiX", "<pre>" + INSTALL_HELP + "</pre>", self).exec(), "help")
-        a("about", "About OpenCAE Studio", self.cmd_about, "app")
+        a("about", "About OpenCAE Studio 2.0", self.cmd_about, "app")
 
     def _build_menus(self) -> None:
         mb = self.menuBar()
@@ -537,7 +537,7 @@ class MainWindow(QMainWindow):
         self.mesh_diag.show_mesh(self.session.mesh, self.us.length)
         self.update_actions()
         name = self.session.path.name if self.session.path else "unsaved"
-        self.setWindowTitle(f"OpenCAE Studio — {self.session.project.name} [{name}]{' *' if self.dirty else ''}")
+        self.setWindowTitle(f"OpenCAE Studio 2.0 — {self.session.project.name} [{name}]{' *' if self.dirty else ''}")
         self.units_label.setText(f"Units: {self.us.key} ({self.us.length}, {self.us.force}, {self.us.stress})  ")
         be = self.session.backend
         self.solver_label.setText(f"Solver: {be.status_text()}  ")
@@ -2871,7 +2871,7 @@ class MainWindow(QMainWindow):
         import gmsh
         import pyvista
         import vtk
-        QMessageBox.about(self, "About OpenCAE Studio",
+        QMessageBox.about(self, "About OpenCAE Studio 2.0",
                           f"<h3>OpenCAE Studio {__version__}</h3><p>Open-source CAD, meshing and linear static FEA.</p>"
                           f"<p>Geometry kernel: OpenCascade (OCP)<br>Mesher: Gmsh {gmsh.__version__}<br>"
                           f"Solver: {self.session.backend.status_text()}<br>Visualisation: VTK "

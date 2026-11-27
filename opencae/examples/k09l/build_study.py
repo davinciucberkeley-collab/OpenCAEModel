@@ -58,7 +58,7 @@ def main(argv=None) -> int:
     st = ST.Study()
     st.title = "K09-L design study"
     st.path = HERE / "k09l_study.json"  # contour fields go to examples/k09l/fields, next to the study
-    wd = Path(a.workdir) if a.workdir else Path.home() / ".opencae" / "k09l_runs"
+    wd = Path(a.workdir) if a.workdir else __import__("opencae").home() / "k09l_runs"
 
     def prog(what, i, n):
         print(f"  {what} ({i}/{n})", flush=True)

@@ -28,7 +28,7 @@ from opencae.engineering.quantities import Q
 
 DATA = Path(__file__).resolve().parent.parent / "examples" / "k09l"
 SEED = DATA / "k09l_study.json"  # bundled study: revisions A, B (+ example variant) with their solver runs
-USER_STUDY = Path.home() / ".opencae" / "k09l_study.json"
+USER_STUDY = __import__("opencae").home() / "k09l_study.json"
 
 # ---------------------------------------------------------------------------------------------- what is monitored
 # (key, label, group, scale, unit, decimals, better)
@@ -423,7 +423,7 @@ class Study:
         ``keep_cases`` keeps every folder."""
         from opencae.engineering import services as S
         self.select(rid)
-        wd = Path(workdir or (Path.home() / ".opencae" / "k09l_runs")) / f"{rid}_{time.strftime('%Y%m%d_%H%M%S')}"
+        wd = Path(workdir or (__import__("opencae").home() / "k09l_runs")) / f"{rid}_{time.strftime('%Y%m%d_%H%M%S')}"
         jobs = [("fea_motor_tube", lambda: S.run_fea(self.engine, S.MOTOR_TUBE, workdir=wd / "fea_motor_tube")),
                 ("fea_spar", lambda: S.run_fea(self.engine, S.SPAR_TUBE, workdir=wd / "fea_spar")),
                 ("fea_foot", lambda: S.run_field(self.engine, "fea_foot", wd / "fea_foot", self.fields_dir)),

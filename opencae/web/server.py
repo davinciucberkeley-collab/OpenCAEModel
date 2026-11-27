@@ -295,7 +295,7 @@ class DashboardServer:
         self.host = "127.0.0.1" if host in ("", "0.0.0.0") else host  # local only
         self.port = port
         self.jobs = JobManager(self.project_dir)  # JobManager accepts None
-        self.k09l_dir = Path.home() / ".opencae" / "k09l_website"
+        self.k09l_dir = __import__("opencae").home() / "k09l_website"
         self._httpd: Optional[ThreadingHTTPServer] = None
         self._thread: Optional[threading.Thread] = None
         self.url = ""

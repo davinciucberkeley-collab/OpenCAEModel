@@ -819,7 +819,7 @@ class DroneWorkspace(QWidget):
     @property
     def settings(self) -> QSettings:
         if self._settings is None:
-            self._settings = QSettings("OpenCAE", "OpenCAE Studio")
+            self._settings = QSettings("OpenCAE", "OpenCAE Studio 2")
         return self._settings
 
     @settings.setter

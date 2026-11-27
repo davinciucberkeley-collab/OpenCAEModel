@@ -388,7 +388,7 @@ def test_report_key_numbers_show_evidence_basis():
 
 def test_settings_tests_do_not_touch_real_config(tmp_path):
     from PySide6.QtCore import QSettings
-    p = QSettings("OpenCAE", "OpenCAE Studio").fileName()
+    p = QSettings("OpenCAE", "OpenCAE Studio 2").fileName()
     assert "qsettings" in p
 
 

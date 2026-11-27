@@ -527,7 +527,7 @@ def example_copy(force: bool = False) -> Path:
     if not src.exists():
         raise FileNotFoundError(f"The tilt-wing example is not installed ({src}). Build it with: "
                                 "python -m opencae.examples.tiltwing")
-    dst_dir = Path.home() / ".opencae" / "examples"
+    dst_dir = __import__("opencae").home() / "examples"
     dst = dst_dir / src.name
     if force or not dst.exists() or dst.stat().st_mtime < src.stat().st_mtime:
         dst_dir.mkdir(parents=True, exist_ok=True)

@@ -1430,7 +1430,7 @@ class _Up:
 
 
 FIELD_DIRS = [Path(__file__).resolve().parent.parent / "examples" / "k09l" / "fields",
-              Path.home() / ".opencae" / "k09l_fields"]
+              __import__("opencae").home() / "k09l_fields"]
 
 
 def _field_path(summary: Optional[dict]) -> Optional[Path]:

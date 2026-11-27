@@ -34,7 +34,8 @@ from opencae.engineering import study as ST
 from opencae.engineering.graph import CURRENT
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_OUT = Path.home() / ".opencae" / "k09l_website"
+from opencae import home as _home  # noqa: E402
+DEFAULT_OUT = _home() / "k09l_website"
 
 STATUS = {AP.PASS: "pass", AP.COND: "cond", AP.FAIL: "fail", AP.NOT_EV: "nev"}
 DISCIPLINE = {"fea_motor_tube": "structural", "fea_spar": "structural", "fea_foot": "structural",
