@@ -28,9 +28,11 @@ from opencae.ui import theme
 
 log = logging.getLogger("opencae.ui")
 
-GROUPS = ("Projects", "Run", "Results", "Motion", "Parameters", "View", "Python", "More")
-SECTIONS = ("commands", "start", "shortcuts", "stored")
-SECTION_TITLES = {"commands": "Commands", "start": "Getting started", "shortcuts": "Keyboard shortcuts",
+ENGINE_GROUPS = ("Project", "Model", "Materials", "Mesh", "Loads", "Run", "Motion", "Results", "Assumptions",
+                 "Session")
+GROUPS = ENGINE_GROUPS + ("Projects", "Parameters", "View", "Python", "More")
+SECTIONS = ("commands", "cmdstart", "start", "shortcuts", "stored")
+SECTION_TITLES = {"commands": "Commands", "cmdstart": "Getting started with commands", "start": "Getting started", "shortcuts": "Keyboard shortcuts",
                   "stored": "Where things are stored"}
 
 # which group a command belongs to (grammar verb or CLI command name); anything not listed lands in "More"
@@ -76,9 +78,11 @@ class Entry:
     example: str
     text: str
     key: str = ""        # the grammar verb / CLI command this entry documents
+    examples: tuple = ()  # every example of an engine command (the first one is `example`)
+    options: str = ""
 
     def haystack(self) -> str:
-        return " ".join((self.group, self.syntax, self.example, self.text)).lower()
+        return " ".join((self.group, self.syntax, self.example, self.text, " ".join(self.examples))).lower()
 
 
 # ------------------------------------------------------------------------------------------------ the data
@@ -88,6 +92,24 @@ def command_reference() -> list:
     from opencae.ui import console as C
     out: list = []
     seen: set = set()
+    engine_leads: set = set()
+    try:
+        from opencae.engine import core as _core, load_commands
+        load_commands()
+        for cmd in _core.REGISTRY.values():           # generated: one row per registered command, never hand-written
+            for pat in cmd.patterns:
+                lw = _core.literal_words(pat)
+                if lw:
+                    engine_leads.add(lw[0])
+            opts = "; ".join(f"{k}=… {v}" for k, v in cmd.options.items())
+            exs = tuple(cmd.examples) or (cmd.syntax,)
+            text = cmd.summary + (" (starts a solver or mesher: runs as a job)" if cmd.heavy else "")
+            if opts:
+                text += "\nOptions: " + opts
+            out.append(Entry(cmd.group if cmd.group in GROUPS else "More", cmd.syntax, exs[0], text, cmd.name,
+                             exs, opts))
+    except Exception:  # noqa: BLE001 - the 1.0 reference still works without the engine
+        log.exception("could not list the engine commands")
 
     def add(group, syntax, example, text, key):
         sig = (key, example)                 # the same command twice (grammar and CLI table) is listed once
@@ -97,6 +119,8 @@ def command_reference() -> list:
         out.append(Entry(group if group in GROUPS else "More", syntax, example, text, key))
 
     for verb, (usage, text, example) in G.VERBS.items():
+        if verb in engine_leads:
+            continue
         add(VERB_GROUP.get(verb, "More"), usage, example, text, verb)
     for name in G.LEGACY_COMMANDS:
         if name in C.COMMANDS:
@@ -106,11 +130,11 @@ def command_reference() -> list:
         natural = name in G.VERBS and (usage, example) != tuple(G.VERBS[name][i] for i in (0, 2))
         add(VERB_GROUP.get(name, "More"), usage, example,
             ("Drone projects: " + text) if natural else text, name)
-    for key, label in G.ANALYSIS_LABEL.items():           # one line per analysis type
+    for key, label in ({} if engine_leads else G.ANALYSIS_LABEL).items():           # one line per analysis type
         group = "Motion" if key == "motion" else "Run"
         ex = RUN_EXAMPLES.get(key, f"run {key}")
         add(group, f"run {key} [on <component>]", ex, f"Run the {label.lower()} analysis.", "run")
-    for word in G.SHOW_WORDS:
+    for word in (() if "show" in engine_leads else G.SHOW_WORDS):
         add(SHOW_GROUP.get(word, "Results"), f"show {word}", f"show {word}",
             SHOW_TEXT.get(word, f"Show {word}."), "show")
     add("Results", "hub [browser]", "hub", "Open the Results hub: every project's results, contours, plots, "
@@ -122,6 +146,29 @@ def command_reference() -> list:
     add("Python", "!<command>", "!status", "While in Python mode, start a line with ! to run a command.", "python")
     out.sort(key=lambda e: GROUPS.index(e.group))
     return out
+
+
+COMMAND_WALKTHROUGH = (
+    ("Open the example with a motor.", "open gripper_motor"),
+    ("Give the palm a material (say aluminium; if you skip this it is assumed and listed).",
+     "assign material aluminium to palm"),
+    ("The motor part is the motor (this example already has it assigned: <code>motors</code> shows it).",
+     "assign motor Motor"),
+    ("Run the motion of the whole assembly.", "run motion on assembly"),
+    ("See how it moves and why: paths, speeds, joint ranges.", "run kinematics"),
+    ("Check every part for the loads of that motion, motor included.",
+     "run structural on assembly with motion loads"),
+)
+
+
+def commands_start_html(mw=None) -> str:
+    items = "".join(f"<li>{d} <a href='cmd:{html.escape(c)}'><code>{html.escape(c)}</code></a></li>"
+                    for d, c in COMMAND_WALKTHROUGH)
+    return ("<h3>Getting started with commands</h3><p>Six lines, typed in the console at the bottom "
+            "(click a command to put it there):</p><ol>" + items + "</ol>"
+            "<p>Whatever a command needs and you did not say is assumed, listed under the reply and in the "
+            "Assumptions panel; change or confirm it there. <code>assume ask</code> makes the console ask "
+            "instead, <code>assume off</code> never assumes. <code>help &lt;command&gt;</code> explains one.</p>")
 
 
 def getting_started_html(mw=None) -> str:
@@ -281,9 +328,13 @@ class HelpDialog(QDialog):
         cl.addWidget(self.empty)
         self.pages.addWidget(cmd)
         self.browsers: dict = {}
-        for key, fn in (("start", getting_started_html), ("shortcuts", shortcuts_html), ("stored", stored_html)):
+        for key, fn in (("cmdstart", commands_start_html), ("start", getting_started_html), ("shortcuts", shortcuts_html), ("stored", stored_html)):
             tb = QTextBrowser()
-            tb.setOpenExternalLinks(True)
+            if key == "cmdstart":
+                tb.setOpenLinks(False)
+                tb.anchorClicked.connect(lambda url: self._insert and self._insert(url.toString().partition(":")[2]))
+            else:
+                tb.setOpenExternalLinks(True)
             self.browsers[key] = (tb, fn)
             self.pages.addWidget(tb)
         self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
@@ -318,6 +369,11 @@ class HelpDialog(QDialog):
             it.setToolTip(2, e.text)
             it.setToolTip(1, "Click to put this in the console")
             g.addChild(it)
+            for ex in e.examples[1:]:                      # more examples: click inserts, nothing runs
+                sub = QTreeWidgetItem(["", ex, ""])
+                sub.setData(0, Qt.UserRole, Entry(e.group, e.syntax, ex, e.text, e.key))
+                sub.setFont(1, mono)
+                it.addChild(sub)
         self.tree.expandAll()
 
     def visible_entries(self) -> list:

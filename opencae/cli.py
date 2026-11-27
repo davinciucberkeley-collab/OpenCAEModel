@@ -54,8 +54,22 @@ def parse_set(items: Optional[list]) -> dict:
     return out
 
 
+_LAST_PCT = {"v": -100}
+
+
 def _err(*a):
-    print(*a, file=sys.stderr, flush=True)
+    """Messages to stderr. Progress lines that start with a percentage ("42 % t = 0.042 s") are thinned to every
+    10 % so a long motion run does not flood the terminal."""
+    text = " ".join(str(x) for x in a)
+    head = text.split("%", 1)[0].strip()
+    if "%" in text and head.replace(".", "", 1).isdigit():
+        pct = float(head)
+        if pct < _LAST_PCT["v"]:
+            _LAST_PCT["v"] = -100            # a new job started
+        if pct - _LAST_PCT["v"] < 10 and pct < 100:
+            return
+        _LAST_PCT["v"] = pct
+    print(text, file=sys.stderr, flush=True)
 
 
 def _emit(args, obj: dict, human) -> None:

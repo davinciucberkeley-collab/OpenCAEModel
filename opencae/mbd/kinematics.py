@@ -878,7 +878,7 @@ def explain(rep: dict) -> tuple:
                  f"{W.n(f'motors.{k}.at_time_s', m['at_time_s'], 's')} s, where it can give "
                  f"{W.n(f'motors.{k}.available_Nm', m['available_Nm'], 'N m')}{_u('N m')}{tail}; "
                  + ("it is strong enough" if m["ok"] else "it is NOT strong enough")
-                 + ("." if m["verified"] else ", but its ratings are estimates or assumed values, so this is not a "
+                 + ("." if m["verified"] else ", but its ratings are not datasheet or measured values, so this is not a "
                     "verified result."))
     return S, W.numbers
 

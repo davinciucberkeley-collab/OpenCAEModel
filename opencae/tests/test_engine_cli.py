@@ -119,3 +119,20 @@ def test_script_stops_at_the_first_error_unless_told_to_go_on(project, tmp_path)
     assert out.returncode == 2 and "script not found" in json.loads(out.stdout)["error"]
     out = cli("script", str(script), "--project", str(project))            # human output
     assert "> select palm" in out.stdout and "Selected Palm." in out.stdout
+
+
+def test_check_motor_needs_no_name_with_one_motor_and_progress_is_thinned(tmp_path, capsys):
+    """Conductor's walkthrough (2026-11-27): `check motor` failed without a name on a one-motor design, and the CLI
+    printed one progress line per stored instant (100 lines for a 0.1 s motion run)."""
+    import shutil
+    from pathlib import Path
+    from opencae import cli
+    from opencae.engine.core import match_command
+    from opencae.engine import load_commands
+    load_commands()
+    cmd, args, _ = match_command("check motor")
+    assert cmd is not None and cmd.name == "check motor" and not args.get("motor")
+    for p in (1, 2, 3, 15, 16, 30, 99, 100):
+        cli._err(f"{p} % t = {p / 1000} s")
+    lines = [l for l in capsys.readouterr().err.splitlines() if "%" in l]
+    assert lines == ["1 % t = 0.001 s", "15 % t = 0.015 s", "30 % t = 0.03 s", "100 % t = 0.1 s"]

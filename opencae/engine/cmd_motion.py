@@ -784,12 +784,18 @@ def _load_result(ctx, st):
         return None
 
 
-@command("check motor", "check motor {motor}",
+@command("check motor", "check motor [{motor}]",
          "Is the motor enough for the last motion run? Required torque vs its torque-speed line",
          ["check motor Finger motor", "check motor Motor study=\"A - motor closing (prescribed)\""], "Motion",
          options={"study": "motion study name"}, slots={"motor": "motor"})
 def _check_motor(ctx, args, opts):
     from opencae.assembly.motors import MotorError, missing_ratings, motor_check
+    if not args.get("motor"):          # the only motor needs no name
+        motors = _asm(ctx).motors
+        if len(motors) != 1:
+            raise CommandError("which motor? " + (", ".join(m.name for m in motors) or "there is no motor yet"),
+                               chips=[f"check motor {m.name}" for m in motors] or ["assign motor <component>"])
+        args = {**args, "motor": motors[0].name}
     m = _motor(ctx, args["motor"])
     miss = missing_ratings(m)
     if miss:
