@@ -375,6 +375,82 @@ def read_step(path: Path) -> TopoDS_Shape:
     return s
 
 
+def step_solid_names(path: Path, shape) -> list:
+    """Part names from the STEP product structure (XCAF), one per solid of ``shape`` (the result of read_step) in
+    ``solids_of`` order; an entry is None where no name is found. Solids are matched by volume and centre."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+    from OCP.STEPCAFControl import STEPCAFControl_Reader
+    from OCP.TCollection import TCollection_ExtendedString
+    from OCP.TDataStd import TDataStd_Name
+    from OCP.TDF import TDF_Label
+    try:
+        from OCP.TDF import TDF_LabelSequence
+    except ImportError:  # newer OCP keeps NCollection sequences in OCP.collections
+        from OCP.collections import Sequence_TDF_Label as TDF_LabelSequence
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.XCAFDoc import XCAFDoc_DocumentTool
+
+    def sig(sh):
+        g = GProp_GProps()
+        BRepGProp.VolumeProperties_s(sh, g)
+        c = g.CentreOfMass()
+        return np.array([g.Mass(), c.X(), c.Y(), c.Z()])
+
+    doc = TDocStd_Document(TCollection_ExtendedString("doc"))
+    r = STEPCAFControl_Reader()
+    r.SetNameMode(True)
+    if r.ReadFile(str(path)) != IFSelect_RetDone or not r.Transfer(doc):
+        return [None] * len(solids_of(shape))
+    st = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+    named = []   # (signature, name)
+
+    def name_of(lab) -> Optional[str]:
+        attr = TDataStd_Name()
+        if lab.FindAttribute(TDataStd_Name.GetID_s(), attr):
+            t = attr.Get().ToExtString()
+            return t.strip() or None
+        return None
+
+    def walk(lab, inherited: Optional[str], loc):
+        from OCP.TopLoc import TopLoc_Location
+        nm = name_of(lab) or inherited
+        ref = TDF_Label()
+        if st.IsReference_s(lab) and st.GetReferredShape_s(lab, ref):
+            l2 = loc.Multiplied(st.GetLocation_s(lab))
+            walk(ref, name_of(lab) or name_of(ref) or inherited, l2)
+            return
+        if st.IsAssembly_s(lab):
+            kids = TDF_LabelSequence()
+            st.GetComponents_s(lab, kids, False)
+            for i in range(1, kids.Length() + 1):
+                walk(kids.Value(i), None, loc)
+            return
+        sh = st.GetShape_s(lab)
+        if sh.IsNull():
+            return
+        sh = sh.Moved(loc)
+        for so in solids_of(sh):
+            named.append((sig(so), nm))
+
+    from OCP.TopLoc import TopLoc_Location
+    roots = TDF_LabelSequence()
+    st.GetFreeShapes(roots)
+    for i in range(1, roots.Length() + 1):
+        walk(roots.Value(i), None, TopLoc_Location())
+    out = []
+    for so in solids_of(shape):
+        s0 = sig(so)
+        best, bd = None, math.inf
+        for sg, nm in named:
+            d = abs(sg[0] - s0[0]) / max(abs(s0[0]), 1e-30) + float(np.linalg.norm(sg[1:] - s0[1:])) / max(
+                abs(s0[0]) ** (1 / 3), 1e-30)
+            if d < bd:
+                best, bd = nm, d
+        out.append(best if bd < 1e-3 else None)
+    return out
+
+
 def read_iges(path: Path) -> TopoDS_Shape:
     Interface_Static.SetCVal_s("xstep.cascade.unit", "MM")
     r = IGESControl_Reader()
@@ -698,6 +774,12 @@ class OccKernel:
                     if fmt in ("step", "stp", "iges", "igs", "brep"):
                         shp = read_step(path) if fmt in ("step", "stp") else read_iges(path) if fmt in ("iges", "igs") \
                             else read_brep(path)
+                        cad_names = []
+                        if fmt in ("step", "stp") and split:
+                            try:
+                                cad_names = step_solid_names(path, shp)
+                            except Exception as exc:  # noqa: BLE001 - names are a convenience
+                                log.info("STEP part names not read: %s", exc)
                         if fmt != "brep":
                             shp = _scale_shape(shp, length_scale)
                         sol = solids_of(shp) if split else []
@@ -719,7 +801,13 @@ class OccKernel:
                         else:
                             stl[bid] = obj
                         if len(parts) > 1:
-                            default_names[bid] = f"{base}-{k + 1}"
+                            nm = cad_names[k] if fmt in ("step", "stp") and k < len(cad_names) else None
+                            if nm and nm.lower() not in {n.lower() for n in default_names.values()}:
+                                default_names[bid] = nm
+                            elif nm:
+                                default_names[bid] = f"{nm}-{k + 1}"
+                            else:
+                                default_names[bid] = f"{base}-{k + 1}"
                         order.append(bid)
                 elif f.kind == "transform":
                     bid = p["body"]

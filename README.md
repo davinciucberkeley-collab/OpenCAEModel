@@ -54,6 +54,40 @@ Each run reports its own checks (elements removed, energy balance, added mass). 
 where stress and heat concentrate in the workpiece; confirm forces with a dynamometer or a dedicated code (e.g. Abaqus
 Explicit/ALE, DEFORM, AdvantEdge).
 
+### Grippers: finger mechanism, scooping and roller grasps
+
+For grippers whose fingers are closed-loop linkages (four-bars, Hoekens straight-line linkages, parallelograms) and
+grasps that use friction or an active roller. Built to reproduce the analysis of Begey, Yigit & Gosselin, *Design,
+Analysis and Experimental Validation of a Gripper With Active Surface for Enhanced Grasping*, IFAC PapersOnLine 59-18
+(2025) 67-72, and to run the same analysis on any other gripper from its STEP file.
+
+| You type | What happens |
+|---|---|
+| `import "gripper.step"` | parts keep their CAD names (Finger, Roller, Thumb...) when the STEP file has them |
+| `find pins` | the linkage in the CAD: pins from coaxial holes, parts with no pin fixed to the part they touch, rollers (a part on a single pin), ground, input pin, degrees of freedom and redundant constraints |
+| `run linkage` | moves the mechanism through its range (closed loops solved directly): path of the roller or fingertip and its longest straight part, finger rotation (parallelism), opening, finger force per N m at the input; drawing, curves and animation |
+| `scoop analysis preset=paper` | paper Eq. 1-2: smallest roller force for a scoop with and without the active roller, the friction-cone figure (paper Fig. 6: 6.68 / 4.16 / 1.65 N) and sensitivity to the angle of attack and contact point |
+| `grasp object book mass=0.15kg height=12mm length=120mm` | your own object; `scoop analysis attack=30deg contact=70mm mu_thumb=0.4 mu_roller=0.8` |
+| `finger drive torque=4.4mNm ratio=24,7:5b,20w spring=0.5Nm/rad` | motor, gear stages (b belt, w worm) and series-elastic spring of the finger; worm self-locking checked |
+| `roller drive torque=4.4mNm ratio=5.4,3:2,40w` | the roller drive (radius read from the CAD roller) |
+| `grasp check` | finger force at the object's thickness (linkage x drive) against Eq. 2, the pull-in force window of a speed-driven roller, pinch-lift, worm self-locking |
+| `simulate scoop` | contact simulation (MuJoCo): smallest roller force holding the object while the thumb slides under it, checked against Eq. 2 (3.73 vs 3.90 N for the paper's book at 3 deg tilt), and a run of the roller pulling the object in; `pile=2 mu_between=0.3` for a book on a pile |
+| `show grasp` | the report with every figure, table, assumption and limitation |
+| `example roller gripper` | writes and imports a STEP gripper with the paper's architecture (our dimensions) |
+
+To reproduce the paper: `example roller gripper` (or import your own gripper STEP) → `find pins` → `run linkage` →
+`scoop analysis preset=paper` → `finger drive ...` → `roller drive ...` → `grasp check` → `simulate scoop` →
+`show grasp`. For another gripper, the same commands; set what the CAD cannot tell with `grasp ground <part>`,
+`grasp input <pin>`, `grasp thumb <part>`, `add pin between A and B at=x,y,z`, `weld A to B`.
+
+What is and is not reproduced: the statics (Section 4, Fig. 6) exactly; the straight-line finger path and parallel
+fingertip (Section 3.2) from the CAD; the drive chains (Sections 3.2-3.3) with efficiencies labelled; the experiments
+(Section 5) only as rigid-object simulations of scooping and pulling in. Thin flexible objects (paper, bags) are not
+modelled. The pull-in runs are single runs and their distance is qualitative; their pulled-in / not-pulled-in outcome
+agreed with the force window in our checks. The paper's Eq. 1 applies the roller force f_r in addition to the friction
+that must stay in the cone; `grasp check` also gives our pull-in window, in which the roller's drive force and friction
+share one contact.
+
 ---
 
 OpenCAE Studio is a desktop program for engineering drones. You give it a CAD file and a sheet of numbers
