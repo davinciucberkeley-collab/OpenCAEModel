@@ -105,7 +105,8 @@ def _pick_study(ctx, field: str, target_text: str):
         where = f" on {target_text}" if target_text else ""
         need = " or ".join(kinds) or "solved"
         first = kinds[0] if kinds else "structural"
-        raise CommandError(f"There is no {need} result{where} to show the {field} of. Run it first.",
+        raise CommandError(f"No results to show: there is no {field} result{where} yet (it comes from a {need} "
+                           f"run). Run it first.",
                            chips=[f"run {first} on {target_text or 'assembly'}"])
     return fit[0]
 

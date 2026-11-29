@@ -252,6 +252,8 @@ class ChipBar(QWidget):
     def set_chips(self, items: list) -> None:
         for b in self.chips:
             self.flow.removeWidget(b)
+            b.hide()            # old chips vanish at once (deleteLater alone left them drawn under the new ones)
+            b.setParent(None)
             b.deleteLater()
         self.chips = []
         seen: set = set()

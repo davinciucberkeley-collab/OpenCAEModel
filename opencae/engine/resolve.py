@@ -108,7 +108,7 @@ def resolve_one(text: str, targets: list, what: str = "component", line: str = "
                         [_swap(line, q, n) for n in names], missing=what)
     near = [e.name for e in G.nearest(q, ents, 4)]
     have = ", ".join(t.name for t in targets[:12]) or "none"
-    raise CommandError(f"There is no {what} called '{q}'. Available: {have}.",
+    raise CommandError(f"I cannot find '{q}': there is no {what} by that name. Available: {have}.",
                        chips=[_swap(line, q, n) for n in near])
 
 
@@ -125,7 +125,14 @@ def resolve_targets(session, text: str, kinds=("component", "assembly", "all"), 
             raise CommandError("Nothing is selected. Name a component, or select one first.",
                                chips=[f"select {t.name}" for t in comps[:4]])
         return chosen
-    if wants_group and (low in ASSEMBLY_WORDS or (G.norm(low) and G.norm(low) == G.norm(session.project.name))):
+    stem = ""
+    try:
+        from pathlib import Path as _P
+        stem = _P(str(getattr(session, "path", "") or "")).stem
+    except Exception:  # noqa: BLE001
+        pass
+    if wants_group and (low in ASSEMBLY_WORDS or (G.norm(low) and G.norm(low) in
+                                                  (G.norm(session.project.name), G.norm(stem)))):
         if not comps:
             raise CommandError("The project has no components yet. Import geometry or open an example.",
                                chips=["examples"])

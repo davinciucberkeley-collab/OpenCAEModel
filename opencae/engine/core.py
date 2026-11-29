@@ -294,3 +294,32 @@ class Target:
     id: str
     name: str
     data: dict = field(default_factory=dict, compare=False)
+
+
+def correct(line: str) -> Optional[str]:
+    """A typo-corrected command line that matches a registered command ("selct left finger" -> "select left
+    finger"), or None. Only the first three words are corrected, each to the closest fixed word of any command."""
+    import difflib
+    words = split_words(line)
+    if not words:
+        return None
+    vocab = sorted({w for c in REGISTRY.values() for p in c.patterns + c.aliases for w in literal_words(p)})
+    fixed = list(words)
+    changed = False
+    for i in range(min(3, len(words))):
+        w = words[i].lower()
+        if w in vocab or "=" in w:
+            continue
+        near = difflib.get_close_matches(w, vocab, n=1, cutoff=0.72)
+        if near:
+            fixed[i] = near[0]
+            changed = True
+    if not changed:
+        return None
+    cand = " ".join(f'"{w}"' if " " in w else w for w in fixed)
+    return cand if match_command(cand)[0] is not None else None
+
+
+def friendly(pattern: str) -> str:
+    """Pattern as people read it: {name} -> <name>."""
+    return re.sub(r"\{(\w+)\??\}", r"<\1>", pattern)

@@ -18,6 +18,9 @@ log = logging.getLogger("opencae.console2")
 
 
 def install(win):
+    import os
+    if os.environ.get("OPENCAE_CONSOLE2") == "0":   # the 1.0 console alone (troubleshooting, 1.0 console tests)
+        return None
     existing = getattr(win, "extensions", {}).get(KEY) or getattr(win, "_console2", None)
     if existing is not None:
         return existing

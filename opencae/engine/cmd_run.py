@@ -48,13 +48,19 @@ class Plan:
 
 
 # ------------------------------------------------------------------------------------------------ checks
+def _stem(session) -> str:
+    from pathlib import Path
+    return Path(str(getattr(session, "path", "") or "")).stem
+
+
 def need_ccx(ctx) -> None:
     be = ctx.session.backend
     if not be.executable():
-        raise CommandError("CalculiX (ccx) is not installed, so nothing was run. Check the tools with: "
-                           "opencae doctor")
+        raise CommandError("CalculiX (ccx) is not installed, so this cannot run. Check the tools with: "
+                           "opencae doctor", chips=["doctor"])
     if be.verified is False:
-        raise CommandError("CalculiX failed its self-test, so it was not started. Check it with: opencae doctor")
+        raise CommandError("CalculiX failed its self-test, so it was not started. Check it with: opencae doctor",
+                           chips=["doctor"])
 
 
 def analysis_word(text: str) -> str:
@@ -64,7 +70,7 @@ def analysis_word(text: str) -> str:
     a = G.analysis_of(w)
     if a:
         return a
-    raise CommandError(f"'{text}' is not an analysis. Use structural, thermal, modal, fluid, motion, kinematics "
+    raise CommandError(f"I do not know the analysis '{text}'. Use structural, thermal, modal, fluid, motion, kinematics "
                        f"or all.", chips=[f"run {a} on assembly" for a in ("structural", "modal")])
 
 
@@ -685,21 +691,19 @@ def run_motion(ctx, target_text: str, opts: dict) -> Reply:
     low = target_text.strip().lower()
     if low in ("latest", "last", "newest"):
         st = studies[-1]
-    elif low and low not in R.ASSEMBLY_WORDS and G.norm(low) != G.norm(p.name):
+    elif low and low not in R.ASSEMBLY_WORDS and G.norm(low) not in (G.norm(p.name), G.norm(_stem(s))):
         cand = R.resolve_one(target_text, [t for t in R.study_targets(s) if t.data["analysis"] == "mbd"],
                              "motion study", ctx.line)
         st = p.study_by_id(cand.id)
     if st is None:
         if p.study in studies:
             st = p.study
-        elif len(studies) == 1:
-            st = studies[0]
         else:
-            exc = NeedInput("Which motion study? " + "; ".join(x.name for x in studies) + ".",
-                            [f'run motion on "{x.name}"' for x in studies] + ["run motion on latest"],
-                            missing="motion study")
-            exc.kind = "ambiguous"
-            raise exc
+            # the first motion study (the active one is used when it is a motion study); the others are offered
+            st = studies[0]
+            if len(studies) > 1:
+                ctx.notes.append("Ran the first motion study, '" + st.name + "'. Others: "
+                                 + "; ".join(x.name for x in studies[1:]) + " (run motion on \"<name>\").")
     from opencae.mbd import backend as B
     ok, why = B.available()
     if not ok:
@@ -879,7 +883,7 @@ def cmd_status(ctx, args, opts):
     running = [j for j in jobs if not j.finished]
     st = s.study
     lines = [f"{len(running)} job{'s' if len(running) != 1 else ''} running, {len(jobs)} in this session."
-             if jobs else "No job has run in this session.",
+             if jobs else "No jobs yet in this session.",
              f"Active study: {st.name}."]
     rows = []
     try:

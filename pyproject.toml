@@ -45,4 +45,5 @@ markers = [
     "gui: requires a display (run under xvfb-run)",
     "slow: long-running benchmark",
     "openfoam: requires ESI OpenFOAM v2006+ (OPENCAE_OPENFOAM or a standard location)",
+    "console1: runs with the 1.0 console alone (OPENCAE_CONSOLE2=0)",
 ]

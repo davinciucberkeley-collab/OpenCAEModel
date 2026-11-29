@@ -16,6 +16,8 @@ from opencae.engine.runner import Job
 
 log = logging.getLogger("opencae.console2")
 
+# MuJoCo motion and kinematics runs need no CalculiX / OpenFOAM / gmsh, so they do not wait for the machine-wide solver lock
+NO_LOCK_KINDS = ("motion", "kinematics")
 KIND_MAP = {"kinematics": "motion", "motion loads": "structural", "impact": "structural"}
 
 
@@ -50,6 +52,12 @@ class GuiRunner:
                 except Exception:  # noqa: BLE001 - a broken progress sink never stops a run
                     pass
             job.on_say = say
+            if cancelled():
+                job.cancelled = True
+                return {}
+            if kind in NO_LOCK_KINDS:
+                job.result = work(job)
+                return self._outputs(kind, study)
             from opencae.drone.runlock import solver_lock
             with solver_lock(title, on_wait=job.say):
                 if cancelled():
@@ -83,6 +91,18 @@ class GuiRunner:
         except Exception:  # noqa: BLE001
             log.exception("could not hook the cancel button")
         return job
+
+    def _outputs(self, kind: str, study: str) -> dict:
+        """What the Progress Monitor's "Open results" needs (the same as a run started from a button)."""
+        if kind not in ("motion", "kinematics"):
+            return {}
+        try:
+            st = next((x for x in self.win.session.project.studies if x.name == study), None)
+        except Exception:  # noqa: BLE001
+            st = None
+        if st is None:
+            return {}
+        return {"study": st.name, "opener": "mbd.playback", "study_id": st.id}
 
     def _run_here(self, job: Job, work, on_done) -> Job:
         try:

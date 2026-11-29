@@ -49,7 +49,8 @@ def _copy_example(tmp, name):
     for suffix in (".ocae", "_data"):
         src = EXAMPLES / "projects" / (name + suffix)
         dst = tmp / (name + suffix)
-        shutil.copytree(src, dst) if src.is_dir() else shutil.copy(src, dst)
+        if src.exists():                 # a fresh copy has no <example>_data until the example is run
+            shutil.copytree(src, dst) if src.is_dir() else shutil.copy(src, dst)
     return tmp / (name + ".ocae")
 
 

@@ -28,7 +28,7 @@ from opencae.engine.core import REGISTRY, Reply
 from opencae.ui.console2 import hints
 from opencae.ui.console2.render import reply_html
 from opencae.ui.console2.runner import GuiRunner
-from opencae.ui.console2.widgets import AssumeSwitch, GhostLabel, PopupList, WelcomeCard
+from opencae.ui.console2.widgets import AssumeSwitch, GhostLabel, PopupList, WelcomeCard, install_chip_fix
 
 log = logging.getLogger("opencae.console2")
 
@@ -40,7 +40,22 @@ IDLE_HINT = "Type a command. Tab or the arrow keys complete it, F1 lists every c
 # commands that only read: no refresh of the model views, allowed while a job runs
 READ_ONLY = {"help", "examples", "list", "info", "assumptions", "motors", "motor info", "joints", "loads", "materials",
              "mesh info", "results", "report", "export csv", "explain motion", "path of", "plot", "distance between",
-             "check motor", "get", "history", "status", "stop", "motion loads"}
+             "check motor", "get", "history", "status", "stop", "motion loads", "show"}
+
+
+def choice_label(choice: str, choices: list) -> str:
+    """Short label for an answer button: the words that differ between the choices ("run structural on Palm" ->
+    "Palm"; "... on assembly" -> "Whole assembly"). The button still runs the whole command."""
+    split = [c.split() for c in choices]
+    n = 0
+    if len(split) > 1:
+        while all(len(w) > n for w in split) and len({tuple(w[n:n + 1]) for w in split}) == 1:
+            n += 1
+    words = choice.split()[n:]
+    if words and words[0].lower() == "on":
+        words = words[1:]
+    label = " ".join(words).strip('"') or choice
+    return "Whole assembly" if label.lower() in ("assembly", "the assembly", "all") else label
 
 
 class Console2(QObject):
@@ -48,6 +63,7 @@ class Console2(QObject):
         super().__init__(win)
         from opencae.engine.engine import Engine
         self.win, self.console = win, console
+        install_chip_fix()
         self.runner = GuiRunner(win)
         self.engine = Engine(session=win.session, assume="auto", runner=self.runner)
         self.engine.listeners.append(self._on_event)
@@ -139,6 +155,76 @@ class Console2(QObject):
         except Exception:  # noqa: BLE001 - the 1.0 grammar must never break a line
             return False
 
+    _LEGACY_VERBS = {"iterate", "compare", "checks", "clean", "setup", "params", "example", "mode", "python"}
+    _DRONE_SECTIONS = {"propulsion", "environment", "aero", "materials", "mass", "analyses", "geometry", "roles",
+                       "structure", "flight", "control", "requirements", "payload", "battery"}
+
+    def _legacy_first(self, s: str) -> bool:
+        """Lines the 1.0 console owns: anything while a drone project is open or Drone mode is shown, drone
+        parameter paths (propulsion.battery.cells), the 1.0-only verbs, and `open <drone project>`."""
+        import re
+        if self.drone_mode:
+            return True
+        try:
+            if getattr(self.console._context(fresh=True), "drone", False):
+                return True
+        except Exception:  # noqa: BLE001
+            pass
+        words = s.split()
+        first = words[0].lower() if words else ""
+        if first in self._LEGACY_VERBS:
+            return True
+        for w in words[1:]:
+            m = re.match(r"^([a-z_]+)\.[a-z_0-9.]+=?", w.lower())
+            if m and m.group(1) in self._DRONE_SECTIONS:
+                return True
+        if first == "show" and len(words) >= 2 and words[1].lower() in ("table", "plot", "playback", "hub", "dashboard"):
+            return True                      # the 1.0 views of a parameter study and the motion playback
+        if first == "select" and len(words) == 2 and words[1].lower() in ("none", "nothing", "clear"):
+            return True
+        if first in ("stop", "cancel") and not self.runner.busy():
+            return True                      # a 1.0 job (iterate, Studio run button) is what is running
+        if first == "open" and len(words) > 1:
+            if words[1].lower() in ("results", "dashboard", "hub", "report", "playback", "website"):
+                return True
+            arg = " ".join(words[1:]).strip('"')
+            if ("/" in arg or "\\" in arg) and not __import__("pathlib").Path(arg).suffix:
+                return True                  # a folder: the 1.0 drone-project opener
+            return self._is_drone_project(" ".join(words[1:]))
+        return False
+
+    def _needs_load_form(self, words: list) -> bool:
+        """A structural/thermal run of one component that has no load yet: the 1.0 console's inline form asks for
+        the load (with sensible fields) before anything runs, which is friendlier than a bare question."""
+        try:
+            from opencae.engine import resolve as R
+            tail = words[3:] if len(words) > 3 and words[2].lower() == "on" else []
+            if not tail:
+                return False
+            ts = R.resolve_targets(self.win.session, " ".join(tail), ("component",))
+            if len(ts) != 1:
+                return False
+            kind = words[1].lower()
+            for st in self.win.session.project.studies:
+                if st.analysis.analysis_type != kind or ts[0].id not in (st.analysis_body_ids() or [ts[0].id]):
+                    continue
+                if [x for x in st.loads if not getattr(x, "suppressed", False)]:
+                    return False
+            return True
+        except Exception:  # noqa: BLE001 - any doubt: the engine handles it
+            return False
+
+    @staticmethod
+    def _is_drone_project(name: str) -> bool:
+        from pathlib import Path
+        import opencae
+        n = name.strip().strip('"')
+        p = Path(n)
+        if p.is_dir() and (p / "drone.json").is_file():
+            return True
+        roots = [Path(opencae.__file__).parent / "examples" / "drones", opencae.home() / "projects"]
+        return any((r / n / "drone.json").is_file() for r in roots if r.is_dir())
+
     def route(self, line: str) -> None:
         """Replaces ``Console._command``: the engine first, the 1.0 grammar for what the engine does not know."""
         s = line.strip()
@@ -147,19 +233,36 @@ class Console2(QObject):
         if s.startswith("#"):
             self.console.say(s, "dim")
             return
-        if (self.drone_mode and self._grammar_knows(s)) or " --" in s:
+        if self.console.python_mode or s.startswith(">>>"):
             return self._orig["_command"](s)
+        if " --" in s or (self._legacy_first(s) and self._grammar_knows(s)):
+            return self._orig["_command"](s)
+        if s.lower() in ("help", "?"):
+            self._orig["_command"](s)       # the 1.0 list (drone, parameters, iterate ...) and the Help window
+            self.console.say("Studio 2.0 commands (assign material, assign motor, run ... on assembly, kinematics, "
+                             "assumptions ...): press F1 or type help <command>, e.g. help assign motor.", "dim")
+            return
         cmd = core.match_command(s)[0]
         if cmd is None:
-            if self._grammar_knows(s):
+            # the engine's own correction ("selct" -> "select") when it has one; otherwise the 1.0 console, which
+            # also knows its own words (clear, iterate ...) and offers "Did you mean" chips for the rest
+            if self._grammar_knows(s) or not core.correct(s):
                 return self._orig["_command"](s)
             return self.present(self.engine.execute(s))
         if cmd.name == "help" and not s.lower().split(None, 1)[1:]:
             return self.show_help()
         if self.runner.busy() and cmd.name not in READ_ONLY:
             j = self.runner.running()[0]
-            self.console.say(f"'{j.title}' is still running and it owns the model, so '{cmd.name}' has to wait. "
-                             "Type status to see it, or stop to cancel it.", "warn")
+            seq = ""
+            try:
+                rid = self.runner.registry_ids.get(j.id)
+                reg = getattr(self.win.extensions.get("opencae.ui.jobs"), "reg", None)
+                rj = next((x for x in reg.jobs() if x.id == rid), None) if reg is not None and rid else None
+                seq = f" — see job #{rj.seq}" if rj is not None else ""
+            except Exception:  # noqa: BLE001
+                pass
+            self.console.say(f"Already running{seq}: '{j.title}' owns the model, so '{cmd.name}' waits until it "
+                             "ends. Type status to see it, or stop to cancel it.", "warn")
             self.console.set_chips(["status", "stop"])
             return
         self.dispatch(s)
@@ -185,7 +288,7 @@ class Console2(QObject):
         self.last_reply = rep
         c = self.console
         if rep.kind == "question" and rep.choices:
-            c.ask(rep.text, [(ch, ch) for ch in rep.choices], self.dispatch)
+            c.ask(rep.text, [(choice_label(ch, rep.choices), ch) for ch in rep.choices], self.route)
         elif rep.kind == "question":
             c.say(rep.text, "warn")
             c.set_chips(rep.chips)
@@ -193,6 +296,12 @@ class Console2(QObject):
             link = ""
             if rep.job:
                 link = self.runner.registry_ids.get(rep.job.get("id"), "")
+                rj = self._registry_job(link)
+                if rj is not None and rep.kind != "running":
+                    if f"job #{rj.seq}" not in rep.text:
+                        rep.text = f"{rep.text} (job #{rj.seq})"
+                    if (rj.outputs or {}).get("opener") and "open results" not in rep.chips:
+                        rep.chips = ["open results"] + list(rep.chips)
             body = reply_html(rep, link)
             if body:
                 c.output.append(body)
@@ -231,14 +340,40 @@ class Console2(QObject):
                 self._reset_window()
             elif event == "view":
                 self._show_view(payload)
+            elif event == "selection":
+                self._sync_selection(payload or [])
         except Exception:  # noqa: BLE001
             log.exception("console2 event %s failed", event)
+
+    def _registry_job(self, rid):
+        try:
+            reg = getattr(self.win.extensions.get("opencae.ui.jobs"), "reg", None)
+            return next((x for x in reg.jobs() if x.id == rid), None) if reg is not None and rid else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _sync_selection(self, ids: list) -> None:
+        """`select ...` typed in the console selects in the window exactly like a click (tree, viewport, properties)."""
+        from opencae.ui.viewport import Pick
+        win = self.win
+        bodies = getattr(win.session, "bodies", {})
+        ids = [i for i in ids if i in bodies]
+        acts = getattr(self.console, "actions", None)
+        if len(ids) == 1 and acts is not None and hasattr(acts, "select_entity"):
+            from opencae.ui.commands.grammar import Entity
+            acts.select_entity(Entity(bodies[ids[0]].name, "component", ids[0], {"geometry": ids[0]}))
+        else:
+            win._select([Pick("body", g) for g in ids])
 
     def _reset_window(self) -> None:
         """The engine opened or created a project: bring the window in line with it."""
         self._resetting = True
         try:
             self.win._reset_after_load()
+            try:
+                self.win._select([])          # a newly opened project starts with nothing selected
+            except Exception:  # noqa: BLE001
+                pass
             self._sync_motion(fit=True)
         finally:
             self._resetting = False
@@ -277,6 +412,8 @@ class Console2(QObject):
                 w.set_view_mode("mesh")
             elif w.session.results is not None:
                 w.set_view_mode("results")
+                if v.get("key") and hasattr(w, "cmd_result"):     # the same switch as the Results combo
+                    w.cmd_result(v["key"])
         except Exception:  # noqa: BLE001
             log.exception("could not show %s", v)
 

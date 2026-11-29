@@ -95,6 +95,7 @@ class AssignMotorDialog(QDialog):
             self.evidence.addItem(text)
         self.evidence.setToolTip("Where the numbers you typed come from. Only datasheet or measured values let a "
                                  "motor check pass.")
+        self.evidence.setCurrentIndex(2)          # "my own value" until the person says it is a datasheet / measured
         form.addRow("The values above are", self.evidence)
         v.addLayout(form)
         self.problem = QLabel("")

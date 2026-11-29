@@ -106,7 +106,7 @@ def command_reference() -> list:
             text = cmd.summary + (" (starts a solver or mesher: runs as a job)" if cmd.heavy else "")
             if opts:
                 text += "\nOptions: " + opts
-            out.append(Entry(cmd.group if cmd.group in GROUPS else "More", cmd.syntax, exs[0], text, cmd.name,
+            out.append(Entry(cmd.group if cmd.group in GROUPS else "More", friendly_syntax(cmd), exs[0], text, cmd.name,
                              exs, opts))
     except Exception:  # noqa: BLE001 - the 1.0 reference still works without the engine
         log.exception("could not list the engine commands")
@@ -146,6 +146,33 @@ def command_reference() -> list:
     add("Python", "!<command>", "!status", "While in Python mode, start a line with ! to run a command.", "python")
     out.sort(key=lambda e: GROUPS.index(e.group))
     return out
+
+
+def friendly_syntax(cmd) -> str:
+    """The syntax of an engine command as a person reads it: <slot> instead of {slot}, and a slot with a short fixed
+    list of values shows them (<components|bodies|...>). Picks the pattern that shows the most alternatives."""
+    import re
+    try:
+        from opencae.engine import engine as E
+        from opencae.engine.assumptions import MODES
+        fixed = {"list": E.LISTS, "mode": MODES, "level": tuple(E.MESH_DIVISIONS)}
+    except Exception:  # noqa: BLE001
+        fixed = {}
+
+    def show(pat: str) -> tuple:
+        n = [0]
+
+        def sub(m):
+            name = m.group(1)
+            kind = cmd.slots.get(name) or E.SLOT_KINDS.get(name, "")
+            vals = fixed.get(kind)
+            if vals and len(vals) <= 12:
+                n[0] += len(vals)
+                return "<" + "|".join(vals) + ">"
+            return f"<{name}>"
+        return re.sub(r"\{(\w+)\??\}", sub, pat), n[0]
+    best = max((show(p) for p in cmd.patterns), key=lambda t: t[1], default=(cmd.syntax, 0))
+    return best[0] if best[1] else show(cmd.patterns[0])[0]
 
 
 COMMAND_WALKTHROUGH = (
@@ -278,7 +305,7 @@ class HelpDialog(QDialog):
         self._insert = insert
         self.setWindowTitle("OpenCAE Help")
         self.setObjectName("helpDialog")
-        self.resize(1120, 680)
+        self.resize(1440, 720)
         self.entries = command_reference()
         root = QVBoxLayout(self)
         top = QHBoxLayout()
@@ -315,8 +342,8 @@ class HelpDialog(QDialog):
         self.tree.setUniformRowHeights(False)
         self.tree.setWordWrap(True)
         self.tree.setAlternatingRowColors(True)
-        self.tree.setColumnWidth(0, 300)
-        self.tree.setColumnWidth(1, 230)
+        self.tree.setColumnWidth(0, 520)
+        self.tree.setColumnWidth(1, 290)
         self.tree.header().setStretchLastSection(True)
         self.tree.itemClicked.connect(self._clicked)
         self.tree.itemDoubleClicked.connect(self._clicked)

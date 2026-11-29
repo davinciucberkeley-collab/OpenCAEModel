@@ -153,6 +153,37 @@ class WelcomeCard(QFrame):
         self.hide()
 
     def place(self, win) -> None:
-        self.adjustSize()
+        self.setFixedHeight(self.layout().totalHeightForWidth(self.width()))
         self.move(max(10, (win.width() - self.width()) // 2), 90)
         self.raise_()
+
+
+def install_chip_fix() -> None:
+    """The 1.0 ChipBar left the old chips visible until Qt deleted them (they drew over the new ones) and let long
+    labels run on. Chips are removed at once, long labels are elided (the tooltip keeps the whole command)."""
+    from opencae.ui.console import ChipBar
+    if getattr(ChipBar, "_fixed2", False):
+        return
+
+    def set_chips(self, items: list) -> None:
+        for b in self.chips:
+            b.hide()
+            self.flow.removeWidget(b)
+            b.setParent(None)
+            b.deleteLater()
+        self.chips = []
+        seen: set = set()
+        for it in items:
+            label, command = (it, it) if isinstance(it, str) else it
+            if command in seen:
+                continue
+            seen.add(command)
+            b = make_chip(label if len(label) <= 42 else label[:40] + "…", command, self.on_click)
+            b.setToolTip(command)
+            self.flow.addWidget(b)
+            self.chips.append(b)
+        self.setVisible(bool(self.chips))
+        self.updateGeometry()
+        self.flow.invalidate()
+    ChipBar.set_chips = set_chips
+    ChipBar._fixed2 = True

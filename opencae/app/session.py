@@ -446,6 +446,10 @@ class Session:
     def _foam_mesh_job(self) -> dict:
         """OpenFOAM study: write the meshing case (versioned folder) and describe the job."""
         from opencae.cfd.openfoam import study as foam_study
+        _, pre = foam_study.build(self, self.data_dir / "_check", write=False)   # setup problems first:
+        pre_errs = [str(i) for i in pre if i.severity == ERROR]                    # they hold whatever is installed
+        if pre_errs:
+            raise ValueError("; ".join(pre_errs))
         be = self.solver_backend()
         if be is None or not be.install:
             from opencae.cfd.openfoam.install import INSTALL_HELP

@@ -267,7 +267,11 @@ class Engine:
             self.history.append(text)
         cmd, args, opts = core.match_command(text)
         if cmd is None:
-            near = core.suggest(text)
+            fix = core.correct(text)
+            if fix:
+                return Reply(f"I do not know '{text}'. Did you mean: {fix} ?", "err", chips=[fix, "help"],
+                             data={"line": text, "suggestions": [fix]})
+            near = [core.friendly(p) for p in core.suggest(text)]
             return Reply(f"I do not know the command '{text}'. Type help for the list."
                          + (" Closest: " + "; ".join(near[:3]) + "." if near else ""), "err",
                          chips=["help"], data={"line": text, "suggestions": near})
@@ -350,7 +354,7 @@ class Engine:
     def help(self, name: Optional[str] = None) -> Reply:
         """Help generated from the registry: every command (grouped), or one command in detail."""
         if not name:
-            rows = sorted(((c.group, c.syntax, c.summary) for c in REGISTRY.values()),
+            rows = sorted(((c.group, core.friendly(c.syntax), c.summary) for c in REGISTRY.values()),
                           key=lambda r: (_GROUP_ORDER.get(r[0], 99), r[0], r[1]))
             return Reply(f"{len(rows)} commands. Type help <command> for the details and examples. Anything "
                          f"missing is assumed (see: assumptions) unless you turn that off (assume off).", "info",
@@ -363,15 +367,16 @@ class Engine:
                     or key == core.literal_words(c.syntax)[0]]
             if len(hits) > 1:
                 return Reply(f"{len(hits)} commands match '{name}'.", "info",
-                             table=Table(["command", "what it does"], [[c.syntax, c.summary] for c in hits]),
+                             table=Table(["command", "what it does"], [[core.friendly(c.syntax), c.summary]
+                                                                        for c in hits]),
                              chips=[f"help {c.name}" for c in hits[:6]])
             cmd = hits[0] if hits else None
         if cmd is None:
             near = core.suggest(name)
             return Reply(f"There is no command '{name}'.", "err", chips=["help"] + [f"help {n}" for n in near[:3]])
-        lines = [cmd.syntax, cmd.summary]
+        lines = [core.friendly(cmd.syntax), cmd.summary]
         if len(cmd.patterns) > 1:
-            lines.append("Also: " + " | ".join(cmd.patterns[1:]))
+            lines.append("Also: " + " | ".join(core.friendly(p) for p in cmd.patterns[1:]))
         if cmd.options:
             lines.append("Options: " + "; ".join(f"{k}=… {v}" for k, v in cmd.options.items()))
         if cmd.examples:

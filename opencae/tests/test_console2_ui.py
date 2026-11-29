@@ -145,10 +145,12 @@ def test_script_paste_stops_on_error(win, c2):
 
 def test_help_lists_every_command(win, c2):
     from opencae.engine.core import REGISTRY
-    from opencae.ui.help import HelpDialog, commands_start_html
+    from opencae.ui.help import HelpDialog, commands_start_html, friendly_syntax
     d = HelpDialog(win)
     syntaxes = {e.syntax for e in d.entries}
-    assert all(c.syntax in syntaxes for c in REGISTRY.values())
+    assert all(friendly_syntax(c) in syntaxes for c in REGISTRY.values())
+    assert not any('{' in x for x in syntaxes)
+    assert "list <components|bodies|materials|studies|assumptions|jobs|joints|motors|examples|loads>" in syntaxes or any(x.startswith('list <') for x in syntaxes)
     assert "run kinematics" in commands_start_html()
     d.show_section("cmdstart")
     shot(d, "help")

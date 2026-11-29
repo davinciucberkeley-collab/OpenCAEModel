@@ -22,7 +22,7 @@ from opencae.ui.console2.motionhook import add_ribbon_action, on_workspace
 log = logging.getLogger("opencae.console2")
 KEY = "opencae.ui.kinematics_panel"
 GROUP = "kin_paths"
-BAR = "kin_speed"
+BAR = "speed mm/s"
 
 
 class KinematicsPanel(QWidget):
@@ -56,8 +56,8 @@ class KinematicsPanel(QWidget):
         self.body.setContentsMargins(0, 0, 0, 0)
         self.explanation = QTextBrowser()
         self.explanation.setObjectName("kinExplanation")
-        self.explanation.setMinimumHeight(150)
-        self.explanation.setMaximumHeight(260)
+        self.explanation.setMinimumHeight(210)
+        self.explanation.setMaximumHeight(340)
         self.explanation.setStyleSheet("QTextBrowser { background:#11131a; color:#c0caf5; border:1px solid #2a2e3f; }")
         self.body.addWidget(self.explanation)
         self.verdict = QLabel("")
@@ -215,7 +215,9 @@ class KinematicsPanel(QWidget):
             args = dict(scalars="speed mm/s", cmap="turbo", clim=[0.0, vmax], line_width=5, pickable=False,
                         show_scalar_bar=first)
             if first:
-                args["scalar_bar_args"] = {"title": BAR, "vertical": False, "n_labels": 3}
+                args["scalar_bar_args"] = {"title": BAR, "vertical": False, "n_labels": 3, "title_font_size": 10,
+                                     "label_font_size": 9, "position_x": 0.3, "position_y": 0.04, "width": 0.4,
+                                     "height": 0.05, "fmt": "%.0f"}
             vp._add(GROUP, f"kin_path_{p['id']}", poly, **args)
             first = False
             vp._add(GROUP, f"kin_end_{p['id']}", pv.Sphere(radius=0.012 * size, center=X[-1]), color="#e5534b",

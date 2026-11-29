@@ -199,7 +199,11 @@ def make_win(tmp_path, monkeypatch, name="s.ini"):
 
 
 @pytest.fixture
-def win(app, tmp_path, monkeypatch):
+def win(app, tmp_path, monkeypatch, request):
+    if request.node.get_closest_marker("console1"):
+        # the 1.0 console's own inline flows (choice -> load form -> job); Studio 2.0's console asks through the
+        # engine instead and is tested in test_console2_ui.py
+        monkeypatch.setenv("OPENCAE_CONSOLE2", "0")
     w = make_win(tmp_path, monkeypatch)
     pump(app, 0.4)
     yield w
@@ -278,12 +282,16 @@ def test_view_menu_restores_the_console_and_collapse_returns_space(app, win, con
     assert not con.dock.isVisible() and not entry.isChecked()
     assert win.bottom_dock.width() > before + 100                  # the Output panel takes the width back
     narrow = win.viewport.width()
-    win.props_dock.hide()                                          # with the whole right column collapsed ...
-    win.results_dock.hide()
+    from PySide6.QtCore import Qt as _Qt
+    from PySide6.QtWidgets import QDockWidget as _Dock
+    right = [d for d in win.findChildren(_Dock) if d.isVisible()
+             and win.dockWidgetArea(d) == _Qt.RightDockWidgetArea]   # 2.0 adds the Assumptions dock here
+    for d in right:                                                # with the whole right column collapsed ...
+        d.hide()
     pump(app, 0.4)
     assert win.viewport.width() > narrow + 200                     # ... the viewport gets all of the width
-    win.results_dock.show()
-    win.props_dock.show()
+    for d in right:
+        d.show()
     entry.trigger()
     pump(app, 0.3)
     assert con.dock.isVisible() and entry.isChecked()
@@ -344,6 +352,7 @@ def test_open_gripper_then_select_left_finger_is_the_same_selection_as_a_pick(ap
 
 # ---- clarification
 @pytest.mark.gui
+@pytest.mark.console1
 def test_run_without_selection_asks_which_component_with_choices(app, win, con):
     con.execute("open gripper")
     pump(app, 0.4)
@@ -365,6 +374,7 @@ def test_run_without_selection_asks_which_component_with_choices(app, win, con):
 
 
 @pytest.mark.gui
+@pytest.mark.console1
 def test_missing_load_is_asked_in_an_inline_form_and_nothing_runs_before_start(app, win, con):
     con.execute("open gripper")
     pump(app, 0.4)
@@ -387,6 +397,7 @@ def test_missing_load_is_asked_in_an_inline_form_and_nothing_runs_before_start(a
 # ---- the run itself
 @pytest.mark.gui
 @pytest.mark.solver
+@pytest.mark.console1
 def test_console_run_is_the_same_service_job_as_the_run_button(app, win, con):
     reg = reg_of(win)
     con.execute("open gripper")
@@ -689,7 +700,7 @@ def test_cli_commands_and_python_still_work_next_to_the_natural_ones(app, win, c
     for w in ("open gripper", "run structural on left finger", "iterate finger thickness", "run mass propulsion"):
         assert w in con.text() or w.split()[0] in con.text()
     con.execute("help run")
-    assert "run <structural" in con.text()
+    assert "run <structural" in con.text() or "run <analysis>" in con.text()   # 2.0: the engine's help
     con.execute("open /no/such/dir")
     assert "No drone.json" in con.text()
     con.execute(">>> 1 + 1")
