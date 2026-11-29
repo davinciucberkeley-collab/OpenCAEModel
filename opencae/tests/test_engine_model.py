@@ -263,3 +263,23 @@ def test_status_and_stop_without_jobs(eng):
     assert eng.execute("results").kind == "info" and eng.execute("results").data["solved"] == []
     assert eng.execute("report").kind == "err" and eng.execute("export csv").kind == "err"
     assert eng.execute("show stress on palm").kind == "err"
+
+
+def test_saving_over_a_1_0_project_keeps_a_1_0_readable_copy(tmp_path):
+    """OpenCAE 1.0 refuses schema 4 files. Saving a 1.0 (schema 3) project in 2.0 keeps the old file as a backup
+    next to it, once."""
+    import json
+    from opencae.project import io
+    from opencae.project.model import Project
+    p = tmp_path / "part.ocae"
+    doc = io.project_to_dict(Project(name="part"))
+    doc["schema_version"] = 3
+    doc["project"].pop("assumptions", None)
+    p.write_text(json.dumps(doc))
+    io.save_project(io.load_project(p), p)
+    backup = tmp_path / "part.v3-backup.ocae"
+    assert backup.is_file() and json.loads(backup.read_text())["schema_version"] == 3
+    assert json.loads(p.read_text())["schema_version"] == io.SCHEMA_VERSION
+    backup.write_text("keep")
+    io.save_project(io.load_project(p), p)          # already v4: no new backup, the old one untouched
+    assert backup.read_text() == "keep"

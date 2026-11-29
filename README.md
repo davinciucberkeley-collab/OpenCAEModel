@@ -1,4 +1,34 @@
-# OpenCAE Studio
+# OpenCAE Studio 2.0
+
+## What is new in 2.0
+
+2.0 installs beside 1.0 and does not change it: its own folder (`E:\Calculix\OpenCAE-Studio-2.0`), its own launcher
+(`launch_opencae2.bat`), its own settings, logs and projects in `%USERPROFILE%\.opencae2` (the 1.0 solver settings are
+copied once on the first start; nothing in 1.0's `.opencae` folder is written). A 1.0 project saved in 2.0 is kept
+once as `<name>.v3-backup.ocae`, which 1.0 can still open.
+
+**One command language** for the console, the command line (`opencae do "<command>"`, `opencae script file.ocmd`) and
+scripts. Press F1 (or the Help button) for every command with examples; click one to put it in the console.
+
+| You type | What happens |
+|---|---|
+| `assign material aluminium to palm` | material on one part, several (`palm and left finger`) or `assembly` |
+| `assign mesh fine to left finger` | coarse, medium, fine or a size (`assign mesh 1.5mm order=2 to left finger`) |
+| `fix palm face largest`, `load left finger face tip force=5N dir=-y` | supports and loads by face words (largest, top, -x, tip, base) or number |
+| `run structural on left finger` / `run structural on assembly` | one part, or every part with a summary table (stress, safety factor, deflection) |
+| `run thermal`, `run modal`, `run fluid ... speed=5m/s dir=+x`, `run motion`, `run all` | the same pattern for every analysis |
+| `assign motor Motor` | the part that IS the motor in your CAD becomes the drive: its shaft axis is found from its round faces, it is mounted on the part it sits on, and the joint to the part it turns is made |
+| `check motor` | is the motor strong enough for the motion? Required vs available torque on its torque-speed line, margin, first shortfall |
+| `run kinematics`, `explain motion`, `path of left finger tip` | the paths each point traces, speeds, joint ranges, gear ratios, mechanical advantage, gripper gap, and a plain explanation of how and why it moves (every number computed) |
+| `run structural on assembly with motion loads at peak` | each part checked under the loads of its own motion: joint forces, the motor's reaction torque on its mount, its weight, gravity and inertia; each solve balanced against the motion result |
+| `motor impact` | what the motor system does to the part it is mounted on (with vs without) |
+| `assumptions`, `change assumption A2 to steel`, `assume ask` | when a command leaves something out, a stated default is used, listed and marked on the result as an assumption (a load is never assumed); `assume ask` asks instead, `assume off` refuses |
+
+Try it: `open gripper_motor` → `run motion` → `check motor` → `run kinematics` → `run structural on assembly with
+motion loads at peak` → `motor impact` → `assumptions`. Ratings typed in or estimated from size are labelled: a motor
+check on them is "not a verified pass" until datasheet values are given.
+
+---
 
 OpenCAE Studio is a desktop program for engineering drones. You give it a CAD file and a sheet of numbers
 (motor, propeller, battery, materials), and it works out the mass, thrust, hover time, strength of the arms or

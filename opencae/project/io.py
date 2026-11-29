@@ -151,6 +151,24 @@ def project_from_dict(doc: dict) -> m.Project:
 
 
 # --------------------------------------------------------------------------- file IO
+def _keep_older_copy(path: Path) -> None:
+    """Saving over a file written by an older OpenCAE (1.0 writes schema 3, which 1.0 cannot read back once it
+    becomes schema 4) first keeps that file as ``<name>.v<old>-backup.ocae`` next to it, once, so 1.0 can still
+    open the project."""
+    try:
+        if not path.is_file():
+            return
+        old = int(json.loads(path.read_text(encoding="utf-8")).get("schema_version", SCHEMA_VERSION))
+    except (OSError, ValueError, AttributeError):
+        return
+    if old >= SCHEMA_VERSION:
+        return
+    backup = path.with_name(f"{path.stem}.v{old}-backup{PROJECT_SUFFIX}")
+    if not backup.exists():
+        shutil.copy2(path, backup)
+        log.warning("Kept the older (schema v%d) project as %s so OpenCAE 1.0 can still open it", old, backup)
+
+
 def save_project(project: m.Project, path: Path, previous_path: Path | None = None) -> Path:
     """Write project JSON. When saving to a new location (Save As), the data
     directory of ``previous_path`` is copied so referenced files stay valid."""
@@ -166,6 +184,7 @@ def save_project(project: m.Project, path: Path, previous_path: Path | None = No
                 shutil.rmtree(new_data)
             shutil.copytree(old_data, new_data)
     new_data.mkdir(parents=True, exist_ok=True)
+    _keep_older_copy(path)
     tmp = path.with_suffix(".ocae.tmp")
     tmp.write_text(json.dumps(project_to_dict(project), indent=2), encoding="utf-8")
     tmp.replace(path)  # atomic on POSIX
