@@ -92,6 +92,89 @@ def _material(ctx, work, opts):
     return m
 
 
+def _cfg(ctx) -> dict:
+    """Cutting settings given with tool motion / cutting mesh (cutting.json in the project data folder)."""
+    import json
+    p = ctx.session.data_dir / "cutting.json"
+    if p.exists():
+        try:
+            return json.loads(p.read_text())
+        except (OSError, ValueError):
+            return {}
+    return {}
+
+
+def _save_cfg(ctx, cfg: dict, label: str) -> None:
+    import json
+    sp = getattr(ctx, "save_point", None)
+    if callable(sp):
+        sp(label)
+    p = ctx.session.data_dir / "cutting.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(cfg, indent=1))
+
+
+def _supports(ctx, work, sense: float) -> tuple:
+    """Supports of the 2-D cutting model from the person's fix / displace conditions on the workpiece.
+    Returns ({"bottom": kind, "left": kind} or None when none was given, notes)."""
+    import numpy as np
+    held = {"bottom": set(), "left": set()}
+    notes, any_given = [], False
+    far = np.array([-1.0, 0.0, 0.0]) if sense < 0 else np.array([1.0, 0.0, 0.0])
+    for st in ctx.project.studies:
+        for c in st.constraints:
+            if getattr(c, "suppressed", False) or c.kind not in ("fixed", "displacement"):
+                continue
+            for ref in c.targets:
+                if ref.body != work.id or ref.kind != "face" or ref.index >= len(work.faces):
+                    continue
+                any_given = True
+                f = work.faces[ref.index]
+                n = None if f.normal is None else np.asarray(f.normal, float)
+                lab = f"face {ref.index + 1}"
+                if n is None:
+                    notes.append(f"{work.name} {lab} ({c.name}) is not flat: not used by the cutting model")
+                    continue
+                if c.kind == "fixed":
+                    dirs = {"x", "y"}
+                else:
+                    p = c.params or {}
+                    dirs = set()
+                    for k, d in (("ux", "x"), ("uy", "y")):
+                        v = p.get(k)
+                        if v is None:
+                            continue
+                        if abs(float(v)) > 0:
+                            notes.append(f"{work.name} {lab}: the prescribed {k} = {v} is not used (the tool's "
+                                         "motion loads the workpiece); the face is held in that direction")
+                        dirs.add(d)
+                if n[1] < -0.9:
+                    held["bottom"] |= dirs
+                elif float(n @ far) > 0.9:
+                    held["left"] |= dirs
+                elif n[1] > 0.9:
+                    notes.append(f"{work.name} {lab} is the cut surface: it cannot be held in the cutting model "
+                                 "(ignored)")
+                elif abs(n[2]) > 0.9:
+                    notes.append(f"{work.name} {lab} faces the width direction: the plane-strain model already "
+                                 "holds the out-of-plane motion (ignored)")
+                else:
+                    notes.append(f"{work.name} {lab} is the end where the tool enters: holding it would block the "
+                                 "chip (ignored)")
+    if not any_given:
+        return None, notes
+    kind = lambda d: "fixed" if d == {"x", "y"} else (d.pop() if len(d) == 1 else "none")  # noqa: E731
+    sup = {"bottom": kind(set(held["bottom"])), "left": kind(set(held["left"]))}
+    if sup == {"bottom": "none", "left": "none"}:
+        raise CommandError(f"None of the conditions on {work.name} holds its bottom or its far end, so the "
+                           f"workpiece would fly away. Hold one: fix {work.name} face -y",
+                           chips=[f"fix {work.name} face -y", f"faces of {work.name}"])
+    return sup, notes
+
+
+_SUP_TEXT = {"fixed": "fixed", "x": "held along the cut", "y": "held vertically", "none": "free"}
+
+
 def _setup(ctx, args, opts, for_sim=True):
     from opencae.cutting import explicit2d as X
     from opencae.cutting import geometry as GEO
@@ -119,30 +202,69 @@ def _setup(ctx, args, opts, for_sim=True):
     s.edge_radius = rad * 1e-3 if rad is not None else (f["edge_radius"] if "edge_radius" in f else ctx.assume(
         "edge radius", tool.name, 0.01, "mm", "no cylindrical edge face on the tool; a honed edge of 0.01 mm is "
         "used (a perfectly sharp edge cannot be modelled)") * 1e-3)
+    cfg = _cfg(ctx)
     sp = q("speed", "velocity", "m/s")
+    if sp is None and cfg.get("speed"):
+        sp = float(cfg["speed"])
     s.speed = sp if sp is not None else ctx.assume(
         "cutting speed", work.name, 2.0, "m/s", "not given; 2 m/s (120 m/min) is a typical finishing speed for "
         "steel with a carbide tool")
-    s.mu = float(opts["mu"]) if "mu" in opts else ctx.assume(
+    s.mu = float(opts["mu"]) if "mu" in opts else float(cfg["mu"]) if "mu" in cfg else ctx.assume(
         "tool-chip friction", tool.name, 0.3, "", "not given; Coulomb friction 0.2-0.5 is usual in cutting models "
         "of steel with carbide")
     mat = _material(ctx, work, opts)
     notes = list(geo["notes"])
+    tmat = ctx.session.project.material_for_body(tool.id)
+    if tmat is not None:
+        ratio = tmat.youngs_modulus / mat.E if mat.E else float("inf")
+        notes.append(f"tool material {tmat.name}: E {tmat.youngs_modulus / 1e9:.0f} GPa, {ratio:.1f} x the "
+                     "workpiece's; the cutting model treats the tool as rigid"
+                     + (" - questionable for a tool this soft" if ratio < 2 else ""))
+    else:
+        notes.append("the tool has no material: the cutting model treats it as rigid (assign one to check the tool's "
+                     "stress with cutting tool loads)")
+    sup, sup_notes = _supports(ctx, work, geo.get("sense", -1.0))
+    notes += sup_notes
+    if sup is None:
+        sup = {"bottom": "fixed", "left": "x"}
+        ctx.assume("cutting supports", work.name, "bottom fixed, far end held along the cut", "",
+                   "no fix or displace condition on the workpiece; a clamped part is held this way",
+                   [f"fix {work.name} face -y", f"fix {work.name} face -x"])
+    s.supports = sup
+    loaded = [ld.name for st in ctx.project.studies for ld in st.loads
+              if any(getattr(r, "body", None) == work.id for r in ld.targets)]
+    if loaded:
+        notes.append("loads on the workpiece (" + ", ".join(loaded) + ") are not used by the cutting model: the "
+                     "tool's motion loads it")
     if for_sim:
-        s.elements_per_depth = _MESH.get(str(opts.get("mesh", "medium")).lower(), 6)
+        mesh = str(opts.get("mesh") or cfg.get("mesh") or "medium").lower()
+        if mesh in _MESH:
+            s.elements_per_depth = _MESH[mesh]
+        else:
+            size = ctx.quantity(mesh, "length", "mm") * 1e-3
+            if size <= 0:
+                raise CommandError("The cutting mesh size must be greater than zero.")
+            epd = int(round(s.depth / size))
+            s.elements_per_depth = min(10, max(2, epd))
+            if s.elements_per_depth != epd:
+                notes.append(f"cutting mesh: {size * 1e3:g} mm gives {epd} elements through the depth of cut; "
+                             f"limited to {s.elements_per_depth}")
         s.quality = str(opts.get("quality", "standard")).lower()
         if s.quality not in X.QUALITY_MASS_SCALING:
             raise CommandError("quality= is quick, standard or accurate.")
         if "separation" in opts:
             s.separation_strain = float(opts["separation"])
         cl = q("length", "length", "mm")
+        if cl is None and cfg.get("length"):
+            cl = float(cfg["length"]) * 1e3
         s.cut_length = cl * 1e-3 if cl is not None else min(0.6e-3, max(6 * s.depth, 0.3 * f["length"]))
         # the modelled window: the end of the workpiece the tool cuts through, a few depths deep, bottom fixed
         win_len = min(f["length"], s.cut_length + 10 * s.depth + 0.2e-3)
         win_h = min(f["height"], max(5 * s.depth, 0.4e-3))
         if win_len < f["length"] - 1e-9 or win_h < f["height"] - 1e-9:
             notes.append(f"modelled window: the last {win_len * 1e3:.3g} mm of the workpiece, {win_h * 1e3:.3g} mm "
-                         f"deep, fixed at its bottom and far end (the rest of the part is far from the cut)")
+                         f"deep; its bottom and far end carry the supports you set for the part's bottom and far end "
+                         f"(the material between is far from the cut and taken as rigid)")
         s.length, s.height = win_len, win_h
     return work, tool, s, mat, notes
 
@@ -278,3 +400,153 @@ def show_cutting(ctx, args, opts):
         raise CommandError("There is no cutting result yet. Run one first: run cutting", chips=["run cutting"])
     ctx.engine.emit("open_file", page)
     return Reply(f"Cutting report: {page}", "ok", data={"report": page})
+
+
+# ------------------------------------------------------------------------------------------------ set-up steps
+@command("tool motion", "tool motion",
+         "The tool's prescribed motion for the cutting simulation: cutting speed and how far it cuts",
+         ["tool motion speed=3m/s", "tool motion speed=180m/min length=0.5mm"], GROUP,
+         options={"speed": "cutting speed (m/s, mm/s or m/min), required",
+                  "length": "how far the tool cuts (default 6 x depth, at most 0.6 mm)",
+                  "dir": "-x or +x: the direction the tool moves (checked against the CAD)",
+                  "mu": "tool-chip Coulomb friction (default 0.3, assumed)"})
+def tool_motion(ctx, args, opts):
+    if "speed" not in opts:
+        raise CommandError("Give the cutting speed: tool motion speed=3m/s")
+    sp = ctx.quantity(opts["speed"], "velocity", "m/s")
+    if sp <= 0:
+        raise CommandError("The cutting speed must be greater than zero.")
+    cfg = _cfg(ctx)
+    cfg["speed"] = sp
+    txt = f"The tool moves at {sp:g} m/s ({sp * 60:g} m/min)"
+    if "length" in opts:
+        L = ctx.quantity(opts["length"], "length", "mm") * 1e-3
+        if L <= 0:
+            raise CommandError("length= must be greater than zero.")
+        cfg["length"] = L
+        txt += f" over {L * 1e3:g} mm"
+    if "dir" in opts:
+        from opencae.cutting import geometry as GEO
+        work, tool = _bodies(ctx, None, None)
+        geo = GEO.read_setup(work, tool, 1e-3)
+        want = str(opts["dir"]).strip().lower()
+        if want not in ("-x", "+x"):
+            raise CommandError("dir= is -x or +x (the cut runs along x; the workpiece top faces +y).")
+        if want != geo["found"]["direction"]:
+            raise CommandError(f"In the CAD the tool sits on the side that makes it move {geo['found']['direction']}"
+                               f", not {want}. Move the tool in the CAD, or leave dir= out.")
+    if "mu" in opts:
+        mu = float(opts["mu"])
+        if not 0 <= mu < 2:
+            raise CommandError("mu= is a friction coefficient between 0 and about 1.")
+        cfg["mu"] = mu
+        txt += f", friction {mu:g} on the tool"
+    _save_cfg(ctx, cfg, "tool motion")
+    return Reply(txt + ", along the workpiece towards its far end, at the depth of cut read from the CAD. This is "
+                 "the loading of the cutting simulation (a prescribed velocity of the rigid tool).", "ok",
+                 chips=["cutting setup", "run cutting"])
+
+
+@command("cutting mesh", "cutting mesh {level}",
+         "Element size of the cutting simulation's workpiece mesh: medium (4 elements through the depth of cut), "
+         "fine (6) or a size such as 0.02mm", ["cutting mesh medium", "cutting mesh fine", "cutting mesh 0.02mm"],
+         GROUP, slots={"level": "level"})
+def cutting_mesh(ctx, args, opts):
+    lev = str(args["level"]).strip().lower()
+    if lev not in _MESH:
+        try:
+            size = ctx.quantity(lev, "length", "mm")
+        except Exception:  # noqa: BLE001
+            raise CommandError("cutting mesh medium | fine | an element size such as 0.02mm")
+        if size <= 0:
+            raise CommandError("The element size must be greater than zero.")
+    cfg = _cfg(ctx)
+    cfg["mesh"] = lev
+    _save_cfg(ctx, cfg, "cutting mesh")
+    return Reply(f"Cutting mesh: {lev}. The workpiece is meshed with quadrilaterals of this size in the cut zone, "
+                 "growing towards the bottom; the tool is rigid and not meshed in the cutting simulation (use assign "
+                 "mesh ... to Tool for its stress check).", "ok", chips=["cutting setup", "run cutting"])
+
+
+@command("cutting setup", ["cutting setup [on {work}] [with {tool}]"],
+         "Show everything the cutting simulation will use: parts, materials, geometry, mesh, supports, tool motion, "
+         "and what is assumed", ["cutting setup"], GROUP, options=_OPTS, slots={"work": "component", "tool": "component"})
+def cutting_setup(ctx, args, opts):
+    from opencae.cutting import explicit2d as X
+    work, tool, s, mat, notes = _setup(ctx, args, opts, for_sim=True)
+    h = s.depth / s.elements_per_depth
+    rows = [["workpiece", work.name, f"material {mat.name} (Johnson-Cook A {mat.A / 1e6:.0f} MPa, B "
+                                     f"{mat.B / 1e6:.0f} MPa, n {mat.n:g}, C {mat.C:g}, m {mat.m:g})"],
+            ["tool", tool.name, f"rigid; rake {s.rake_deg:.2f} deg, clearance {s.clearance_deg:.2f} deg, edge radius "
+                                f"{s.edge_radius * 1e3:.3g} mm"],
+            ["depth of cut / width", "", f"{s.depth * 1e3:.4g} mm / {s.width * 1e3:.4g} mm"],
+            ["mesh (workpiece)", "", f"{s.elements_per_depth} elements through the depth of cut ({h * 1e3:.3g} mm) "
+                                     "in the cut zone"],
+            ["supports", work.name, f"bottom {_SUP_TEXT[s.supports['bottom']]}, far end "
+                                    f"{_SUP_TEXT[s.supports['left']]}"],
+            ["loading (tool motion)", tool.name, f"{s.speed:g} m/s over {s.cut_length * 1e3:.3g} mm"],
+            ["friction tool-chip", "", f"{s.mu:g}"],
+            ["modelled window", "", f"{s.length * 1e3:.3g} x {s.height * 1e3:.3g} mm"]]
+    text = "Cutting simulation set-up:"
+    if notes:
+        text += "\n" + "\n".join(f"- {n}" for n in notes)
+    made = [f"- assumed: {a.topic} = {a.value} {a.unit} ({a.reason})" for a in ctx.made]
+    if made:
+        text += "\n" + "\n".join(made)
+    return Reply(text, "ok", table=Table(["item", "part", "value"], rows), chips=["run cutting", "cutting estimate"])
+
+
+@command("cutting tool loads", ["cutting tool loads [on {tool}]"],
+         "Put the cutting and thrust forces of the last cutting simulation (else the hand estimate) on the tool's "
+         "rake face and hold its shank, ready for run structural on the tool",
+         ["cutting tool loads", "cutting tool loads face=6"], GROUP,
+         options={"face": "the face that carries the forces (default: the rake face found in the CAD)",
+                  "hold": "faces to hold, e.g. 4,7 (default: the shank faces looking away from the cut and up)"},
+         slots={"tool": "component"})
+def cutting_tool_loads(ctx, args, opts):
+    from opencae.cutting import geometry as GEO
+    from opencae.cutting import mechanics as ME
+    work, tool = _bodies(ctx, None, args.get("tool"))
+    to_m = {"mm": 1e-3, "m": 1.0, "cm": 1e-2, "in": 0.0254, "um": 1e-6}.get(str(ctx.units.length).lower(), 1e-3)
+    geo = GEO.read_setup(work, tool, to_m)
+    last = getattr(ctx.engine, "last_cutting", None)
+    if last:
+        Fc, Ft = last["summary"]["cutting_force_N"], last["summary"]["thrust_force_N"]
+        src = "the last cutting simulation"
+    else:
+        _w, _t, s, mat, _n = _setup(ctx, {}, opts, for_sim=False)
+        est = ME.merchant(mat, s.depth, s.width, s.speed, s.rake_deg, s.mu)
+        Fc, Ft = est["Fc_N"], est["Ft_N"]
+        src = "the hand estimate (no cutting simulation in this session)"
+    face = int(opts["face"]) - 1 if opts.get("face") else geo["faces"].get("rake")
+    if face is None:
+        raise CommandError("No rake face was found on the tool; name it: cutting tool loads face=<n> (see faces of "
+                           f"{tool.name})", chips=[f"faces of {tool.name}"])
+    hold = [int(x) - 1 for x in str(opts["hold"]).split(",")] if opts.get("hold") else geo["faces"].get("shank", [])
+    if not hold:
+        raise CommandError(f"Name the faces that hold the tool: cutting tool loads hold=4,7 (see faces of "
+                           f"{tool.name})", chips=[f"faces of {tool.name}"])
+    sense = geo.get("sense", -1.0)
+    dx = "-x" if sense > 0 else "+x"
+    out = []
+    for f in hold:
+        r = ctx.engine.execute(f'fix "{tool.name}" face {f + 1}')
+        if not r.ok:
+            raise CommandError(r.text)
+        out.append(r.text)
+    flip = {"+x": "-x", "-x": "+x", "+y": "-y"}
+    for F, d in ((Fc, dx), (Ft, "+y")):          # on the tool: against its motion, and pushed up off the work
+        if abs(F) < 1e-12:
+            continue
+        d = d if F > 0 else flip[d]
+        r = ctx.engine.execute(f'load "{tool.name}" face {face + 1} force={abs(F):.6g}N dir={d}')
+        if not r.ok:
+            raise CommandError(r.text)
+        out.append(r.text)
+    text = (f"Tool loads from {src}: cutting force {Fc:.4g} N and thrust {Ft:.4g} N, spread over face {face + 1} "
+            f"(the rake face); the tool is held on face(s) {', '.join(str(h + 1) for h in hold)}.\n"
+            + "\n".join(out) + "\nThe real contact is only the first few tenths of a millimetre of the rake face "
+            "near the edge, so spreading the force over the whole face underestimates the stress at the edge. "
+            f"Assign the tool's material and mesh, then: run structural on {tool.name}")
+    return Reply(text, "ok", chips=[f"assign mesh medium to {tool.name}", f"run structural on {tool.name}"],
+                 data={"Fc_N": Fc, "Ft_N": Ft, "face": face + 1, "hold": [h + 1 for h in hold]})

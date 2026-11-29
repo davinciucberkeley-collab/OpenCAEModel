@@ -140,11 +140,13 @@ def database_materials() -> list[Material]:
         m.source = "Typical handbook value (example, not a certified source)"
         m.estimated = ["all values (example)"]
         out.append(m)
+    from opencae.materials.library import machining_materials
+    out += machining_materials()
     return out
 
 
 CATEGORIES = ("PLA", "PLA+", "PETG", "ABS", "ASA", "Nylon", "TPU", "Aluminium alloy", "Steel", "Titanium alloy",
-              "CFRP", "Other")
+              "CFRP", "Machining (Johnson-Cook)", "Cutting tool", "Other")
 
 
 def find(material_id: str) -> Optional[Material]:

@@ -131,7 +131,9 @@ def test_assign_define_and_list_materials(eng):
     assert r.ok and "no yield strength" in r.text
     r = eng.execute("materials")
     assert "MyAlu" in r.data["materials"] and len(r.data["materials"]) > 8
-    assert eng.execute("materials steel").data["materials"] == ["Structural steel (example, S235/ASTM A36-like)"]
+    steels = eng.execute("materials steel").data["materials"]
+    assert steels[0] == "Structural steel (example, S235/ASTM A36-like)"
+    assert {"AISI 1045 steel", "AISI 4340 steel"} <= set(steels)        # machining steels (Johnson-Cook data)
     assert eng.execute("materials kryptonite").kind == "err"
 
 

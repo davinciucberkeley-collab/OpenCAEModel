@@ -19,6 +19,7 @@ def read_setup(work, tool, to_m: float) -> dict:
     wl, wh = np.asarray(work.bbox[0], float), np.asarray(work.bbox[1], float)
     tl, th = np.asarray(tool.bbox[0], float), np.asarray(tool.bbox[1], float)
     found, missing, notes = {}, [], []
+    faces = {}
     found["length"] = (wh[0] - wl[0]) * to_m
     found["height"] = (wh[1] - wl[1]) * to_m
     zlo, zhi = max(wl[2], tl[2]), min(wh[2], th[2])
@@ -50,6 +51,7 @@ def read_setup(work, tool, to_m: float) -> dict:
         n = np.asarray(rake_face.normal, float)
         nx = -n[0] if sense < 0 else n[0]
         found["rake_deg"] = math.degrees(math.atan2(n[1], nx))
+        faces["rake"] = rake_face.index
         notes.append(f"rake angle from tool face {rake_face.index + 1} (its normal)")
     else:
         missing.append("rake_deg")
@@ -63,6 +65,7 @@ def read_setup(work, tool, to_m: float) -> dict:
         n = np.asarray(flank.normal, float)
         nx = n[0] if sense < 0 else -n[0]
         found["clearance_deg"] = math.degrees(math.atan2(nx, -n[1]))
+        faces["flank"] = flank.index
         notes.append(f"clearance angle from tool face {flank.index + 1}")
     else:
         missing.append("clearance_deg")
@@ -71,8 +74,13 @@ def read_setup(work, tool, to_m: float) -> dict:
         f = min(cyl, key=lambda c: c.area)
         span = math.radians(90.0 + found["rake_deg"] + found["clearance_deg"])   # arc between the two faces
         found["edge_radius"] = f.area * to_m * to_m / (span * width) if span > 0 else 0.0
+        faces["edge"] = f.index
         notes.append(f"edge radius from the area of tool face {f.index + 1} (cylindrical)")
     else:
         missing.append("edge_radius")
         notes.append("no cylindrical edge face on the tool: the edge radius is not in the CAD")
-    return {"found": found, "missing": missing, "notes": notes}
+    # shank faces (to hold the tool): planar faces looking away from the cut (+x for a tool moving -x) or up
+    back = [f.index for f in planar if (np.asarray(f.normal)[0] * (-sense)) > 0.9]
+    top = [f.index for f in planar if np.asarray(f.normal)[1] > 0.9]
+    faces["shank"] = back + [i for i in top if i not in back]
+    return {"found": found, "missing": missing, "notes": notes, "faces": faces, "sense": sense}

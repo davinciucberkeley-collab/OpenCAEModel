@@ -147,6 +147,46 @@ def cmd_load(ctx, args, opts):
                        "faces": [i + 1 for i in faces]})
 
 
+@command("displace", "displace {target} [face {where}]",
+         "Prescribe the displacement of a face (a displacement boundary condition): ux, uy, uz each a value "
+         "(0 holds that direction) or left out (free).",
+         ["displace bracket face -x ux=0", "displace beam face +x uz=-0.5mm", "displace plate face 3 ux=0 uy=0"],
+         "Loads", options={"ux": "displacement along x, e.g. 0 or 0.1mm", "uy": "along y", "uz": "along z",
+                           "face": "the face, if not written after the component"},
+         slots={"target": "component"})
+def cmd_displace(ctx, args, opts):
+    from opencae.project.model import Constraint
+    t = ctx.one(args["target"])
+    body = ctx.body(t)
+    where = args.get("where") if isinstance(args.get("where"), str) else opts.get("face")
+    if not where:
+        raise CommandError(f"Name the face: displace {t.name} face -x ux=0", chips=[f"faces of {t.name}"])
+    vals = {}
+    for k in ("ux", "uy", "uz"):
+        if opts.get(k) is None:
+            vals[k] = None
+            continue
+        v = str(opts[k]).strip()
+        vals[k] = 0.0 if v in ("0", "0.0") else ctx.quantity(v if any(c.isalpha() for c in v) else
+                                                             v + ctx.units.length, "length", ctx.units.length)
+    if all(v is None for v in vals.values()):
+        raise CommandError("Give at least one of ux=, uy=, uz= (0 holds that direction).")
+    st = setup_study(ctx, "structural", t)
+    faces, note = R.resolve_faces(ctx.session, body, where, st)
+    ctx.save_point("displace")
+    n = sum(1 for c in st.constraints if c.kind == "displacement") + 1
+    c = Constraint("displacement", _refs(body, faces), name=f"Displacement {n}")
+    c.params = dict(vals)
+    st.constraints.append(c)
+    u = ", ".join(f"{k} = {v:g} {ctx.units.length}" if v is not None else f"{k} free" for k, v in vals.items())
+    txt = f"{t.name}: {u} on {_faces_text(ctx, body, faces)} (study {st.name}, '{c.name}')."
+    if note:
+        txt += f" Note: {note}."
+    ctx.engine.emit("changed", "loads")
+    return Reply(txt, chips=[f"run structural on {t.name}", "loads"],
+                 data={"study": st.name, "faces": [i + 1 for i in faces], "params": vals})
+
+
 @command("pressure", "pressure {target} face {where} {p}", "Apply a pressure to a face (positive pushes into "
          "the face).", ["pressure palm face top 0.2MPa", "pressure tank face 4 150kPa"], "Loads",
          slots={"target": "component"})

@@ -42,6 +42,22 @@ parting line so the chip separates. A Merchant hand calculation is always shown 
 | `run cutting material=1045 speed=2m/s mu=0.3` | the chip-formation simulation (about 1-3 minutes): forces, chip, stress and plastic strain in the workpiece below the cut, temperature, an animated chip and a report |
 | `show cutting` | opens the last report (fields, forces, stress below the tool, chip animation) |
 
+Set up step by step like any analysis (each step is optional; what is not given is assumed and listed):
+
+```
+assign material "AISI 1045 steel" to Workpiece                             workpiece (Johnson-Cook data by name)
+assign material "Tungsten carbide WC-Co (example, cutting tool)" to Tool   tool (rigid in the cut; used for its stress)
+cutting mesh medium                      workpiece mesh of the cutting model: medium (4 through the cut), fine, 0.02mm
+assign mesh medium to Tool               mesh of the tool for its stress check
+fix Workpiece face -y                    supports: bottom and far end (fix = held, displace ... ux=0 = held along x)
+displace Workpiece face -x ux=0
+tool motion speed=180m/min mu=0.3        loading: the tool's prescribed velocity (m/s, m/min, sfm), friction
+cutting setup                            everything the simulation will use, and what is assumed
+run cutting
+cutting tool loads                       the simulated forces on the tool's rake face, its shank held
+run structural on Tool                   stress in the tool
+```
+
 The workpiece and tool are found in the imported assembly (the tool by name - tool, insert, cutter, blade - or as the
 higher body). Depth of cut, width, rake and clearance angles and edge radius are read from the CAD; give any of them
 as options (`depth=0.1mm rake=5deg clearance=5deg radius=0.02mm width=1mm`) to override. Material: `material=1045`,

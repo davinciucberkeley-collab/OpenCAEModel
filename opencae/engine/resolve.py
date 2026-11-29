@@ -23,7 +23,8 @@ ANALYSES = ("structural", "thermal", "modal", "fluid", "motion", "kinematics", "
 MATERIAL_ALIASES = {"aluminum": "aluminium", "alu": "aluminium", "al": "aluminium", "al6061": "aluminium 6061",
                     "6061": "aluminium 6061", "ti": "titanium", "ti64": "titanium", "ti6al4v": "titanium",
                     "carbon": "cfrp", "carbon fibre": "cfrp", "carbon fiber": "cfrp"}
-VELOCITY_UNITS = {"m/s": 1.0, "mm/s": 1e-3, "cm/s": 1e-2, "km/h": 1 / 3.6, "kph": 1 / 3.6, "mph": 0.44704}
+VELOCITY_UNITS = {"m/s": 1.0, "mm/s": 1e-3, "cm/s": 1e-2, "km/h": 1 / 3.6, "kph": 1 / 3.6, "mph": 0.44704,
+                  "m/min": 1 / 60.0, "mm/min": 1e-3 / 60.0, "ft/min": 0.00508, "sfm": 0.00508}
 _NUM = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
 
 
@@ -201,7 +202,7 @@ def quantity(text, dimension: str, default_unit: str) -> float:
     if dimension == "velocity":
         m = re.match(r"^(" + _NUM + r")\s*([A-Za-z/]*)$", t)
         if not m or (m.group(2) and m.group(2).lower() not in VELOCITY_UNITS):
-            raise CommandError(f"'{t}' is not a speed. Write it like 1m/s, 250mm/s or 30km/h.")
+            raise CommandError(f"'{t}' is not a speed. Write it like 1m/s, 250mm/s, 180m/min or 30km/h.")
         v = float(m.group(1)) * VELOCITY_UNITS[(m.group(2) or default_unit).lower()]
         return v / VELOCITY_UNITS[default_unit.lower()]
     q = G.parse_quantity(t)

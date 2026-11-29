@@ -12,7 +12,8 @@ What it models
 - Tool: rigid, moving at the cutting speed; rake face with the rake angle, flank with the clearance angle, edge
   radius; kinematic node-to-surface contact with Coulomb friction. The force on the tool is the momentum the
   contact takes out of the workpiece.
-- Supports: workpiece bottom fixed, left end held in the cutting direction.
+- Supports: workpiece bottom fixed, left (far) end held in the cutting direction, unless set otherwise
+  (``CutSetup.supports``: bottom / left each "fixed", "x", "y" or "none").
 - Mass scaling (optional, reported): density is multiplied so the stable time step is larger; the run reports the
   kinetic-to-internal energy ratio so you can see the result stayed quasi-static.
 
@@ -66,6 +67,7 @@ class CutSetup:
     frames: int = 60
     cfl: float = 0.5
     T0: float = 20.0
+    supports: dict = field(default_factory=lambda: {"bottom": "fixed", "left": "x"})
     notes: list = field(default_factory=list)
 
 
@@ -229,6 +231,19 @@ def run(mat: JCMaterial, s: CutSetup, progress=None, cancelled=None) -> dict:
     # supports
     bottom = nodes0[:, 1] < 1e-12 * s.height + 1e-15
     left = nodes0[:, 0] < 1e-12 * s.length + 1e-15
+    sup = dict({"bottom": "fixed", "left": "x"}, **(s.supports or {}))
+    for side, kind in sup.items():
+        if side not in ("bottom", "left") or kind not in ("fixed", "x", "y", "none"):
+            raise ValueError(f"support {side}={kind}: bottom/left may be fixed, x, y or none")
+    if sup["bottom"] == "none" and sup["left"] == "none":
+        raise ValueError("the workpiece has no support: fix its bottom or its far end")
+    fix_x = np.zeros(len(nodes0), bool)
+    fix_y = np.zeros(len(nodes0), bool)
+    for mask, kind in ((bottom, sup["bottom"]), (left, sup["left"])):
+        if kind in ("fixed", "x"):
+            fix_x |= mask
+        if kind in ("fixed", "y"):
+            fix_y |= mask
 
     # tool: its lowest edge point at the cut line, starting just right of the workpiece end
     poly0 = tool_polygon(s)
@@ -352,8 +367,8 @@ def run(mat: JCMaterial, s: CutSetup, progress=None, cancelled=None) -> dict:
         acc = np.where(mass[:, None] > 0, f / np.maximum(mass, 1e-30)[:, None], 0.0)
         v_new = v + dt * acc
         v_new[~act_nodes] = 0.0
-        v_new[bottom] = 0.0
-        v_new[left, 0] = 0.0
+        v_new[fix_x, 0] = 0.0
+        v_new[fix_y, 1] = 0.0
         x_new = x + dt * v_new
         # --- contact with the rigid tool (tool position at t + dt)
         shift1 = V_tool * (t + dt)
@@ -391,7 +406,8 @@ def run(mat: JCMaterial, s: CutSetup, progress=None, cancelled=None) -> dict:
                 Fx, Fy = float(Ftool[0]), float(Ftool[1])
                 W_fric += float((mi * np.linalg.norm(dv_t, axis=1) * vt_mag).sum()) * s.width
         v, x = v_new, x_new
-        v[bottom] = 0.0
+        v[fix_x, 0] = 0.0
+        v[fix_y, 1] = 0.0
         # energies and history (forces for the given width)
         Fc = Fx * s.width          # cutting force on the tool: +x, against its motion (it moves -x)
         Ft = Fy * s.width          # thrust force on the tool: +y, pushing it away from the workpiece

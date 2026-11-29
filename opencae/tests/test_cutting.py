@@ -122,3 +122,58 @@ def test_commands_estimate_run_and_report(step_file, tmp_path, monkeypatch):
     assert eng.execute("show cutting").ok
     assert eng.execute("run cutting material=unobtainium").kind == "err"
     assert eng.execute("cutting materials").ok
+
+
+def test_setup_steps_drive_the_cutting_model(step_file, tmp_path, monkeypatch):
+    """Materials, cutting mesh, supports (fix / displace on the workpiece) and tool motion given as separate
+    commands reach the cutting model; nothing among them is assumed once given."""
+    monkeypatch.setenv("OPENCAE_HOME", str(tmp_path / "home"))
+    from opencae.engine.engine import Engine
+    eng = Engine()
+    assert eng.execute(f'import "{step_file.as_posix()}"').ok
+    names = [c[0] for c in eng.execute("list components").table.rows]
+    work = next(n for n in names if "Workpiece" in n or n.endswith("-1"))
+    tool = next(n for n in names if n != work)
+    assert eng.execute(f'assign material "AISI 1045 steel" to "{work}"').ok
+    assert eng.execute(f'assign material "Tungsten carbide WC-Co (example, cutting tool)" to "{tool}"').ok
+    assert eng.execute("cutting mesh 0.02mm").ok
+    assert eng.execute(f'displace "{work}" face -y uy=0').ok                       # roller support at the bottom
+    assert eng.execute(f'fix "{work}" face -x').ok
+    assert eng.execute(f'fix "{work}" face +y').ok                                 # the cut surface: ignored
+    assert eng.execute("tool motion speed=180m/min mu=0.4 length=0.3mm").ok
+    assert eng.execute("tool motion speed=0m/s").kind == "err"
+    r = eng.execute("cutting setup")
+    assert r.ok, r.text
+    rows = {row[0]: row[2] for row in r.table.rows}
+    assert rows["supports"] == "bottom held vertically, far end fixed"
+    assert rows["loading (tool motion)"] == "3 m/s over 0.3 mm"
+    assert rows["friction tool-chip"] == "0.4" and "AISI 1045" in rows["workpiece"]
+    assert rows["mesh (workpiece)"].startswith("5 elements")                      # 0.1 mm / 0.02 mm
+    assert "cut surface" in r.text and "Tungsten carbide" in r.text
+    topics = {a.topic for a in r.assumptions}
+    assert not topics & {"cutting speed", "tool-chip friction", "cutting supports", "cutting material (Johnson-Cook)"}
+    # nothing holds the workpiece -> refused, not assumed
+    eng2 = Engine()
+    assert eng2.execute(f'import "{step_file.as_posix()}"').ok
+    assert eng2.execute(f'fix "{work}" face +y').ok
+    assert eng2.execute("cutting setup").kind == "err"
+
+
+def test_tool_loads_from_the_estimate(step_file, tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENCAE_HOME", str(tmp_path / "home"))
+    from opencae.engine.engine import Engine
+    eng = Engine()
+    assert eng.execute(f'import "{step_file.as_posix()}"').ok
+    r = eng.execute("cutting tool loads")
+    assert r.ok, r.text
+    assert r.data["Fc_N"] > 0 and len(r.data["hold"]) == 2 and "hand estimate" in r.text
+    names = [row[2] for row in eng.execute("loads").table.rows]
+    assert "Force 1" in names and "Force 2" in names
+
+
+def test_supports_option_in_the_solver():
+    m = JC.find("1045")
+    with pytest.raises(ValueError):
+        X.run(m, _small(supports={"bottom": "none", "left": "none"}))
+    with pytest.raises(ValueError):
+        X.run(m, _small(supports={"bottom": "glued"}))
