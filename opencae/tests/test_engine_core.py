@@ -130,7 +130,7 @@ def test_unknown_name_is_an_error_with_close_names(gripper):
         Ctx(gripper, "info thumb").resolve("thumb")
     assert "thumb" in str(e.value) and "Palm" in str(e.value)
     r = gripper.execute("info thumb")
-    assert r.kind == "err" and "called 'thumb'" in r.text and "Left finger" in r.text
+    assert r.kind == "err" and "cannot find 'thumb'" in r.text and "Left finger" in r.text
 
 
 def test_resolve_studies_and_selection(gripper):
@@ -209,9 +209,9 @@ def test_help_is_generated_from_the_registry(gripper):
     r = gripper.help()
     syntaxes = [row[1] for row in r.table.rows]
     for name in ("assign material", "assign mesh", "fix", "load", "run", "results", "assumptions", "undo"):
-        assert core.REGISTRY[name].syntax in syntaxes
+        assert core.friendly(core.REGISTRY[name].syntax) in syntaxes
     one = gripper.execute("help assign material")
-    assert one.kind == "info" and "assign material {material} to {targets}" in one.text
+    assert one.kind == "info" and "assign material <material> to <targets>" in one.text
     assert "assign material aluminium to palm" in one.data["examples"]
     assert gripper.execute("help nonsense words").kind == "err"
     for cmd in core.REGISTRY.values():           # every command is documented

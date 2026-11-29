@@ -277,25 +277,31 @@ class Session:
         self.regenerate()
         self._load_derived()
 
+    def _read_dir(self) -> Path:
+        """The data folder for reading only (``data_dir`` creates it, which opening a read-only or shipped example
+        must not do)."""
+        return pio.data_dir_for(self.path) if self.path else self._scratch
+
     def _load_derived(self) -> None:
         p = self.project
         self.mesh = self.results = None
-        if p.mesh.file and (self.data_dir / p.mesh.file).exists():
+        rd = self._read_dir()
+        if p.mesh.file and (rd / p.mesh.file).exists():
             try:
-                self.mesh = FEMesh.load(self.data_dir / p.mesh.file)
+                self.mesh = FEMesh.load(rd / p.mesh.file)
             except Exception as exc:
                 log.warning("Could not load mesh: %s", exc)
                 self.mesh = None
         r = p.results
         if self.mesh is not None and r.completed and r.directory:
-            f = self.data_dir / r.directory / "results.npz"
+            f = rd / r.directory / "results.npz"
             try:
                 from opencae.physics import physics_for
                 ph = physics_for(p.analysis.analysis_type)
                 if f.exists():
                     self.results = ph.load_results(f, self.mesh)
                 else:
-                    self.results = ph.read_results(self, self.data_dir / r.directory, r.jobname)
+                    self.results = ph.read_results(self, rd / r.directory, r.jobname)
             except Exception as exc:
                 log.warning("Could not load results: %s", exc)
                 self.results = None
@@ -304,7 +310,7 @@ class Session:
     def regenerate(self) -> RegenerationResult:
         g = self.project.geometry
         scale = 1e-3 if self.units.length == "m" else 1.0
-        self.regen = self.kernel.regenerate(g.features, self.data_dir, scale, g.body_names)
+        self.regen = self.kernel.regenerate(g.features, self._read_dir(), scale, g.body_names)  # reads imports only
         return self.regen
 
     @property

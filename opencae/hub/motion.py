@@ -311,8 +311,15 @@ def _session(path: Path):
     return _SESSIONS.build(_stamp(path), make)
 
 
+
+def _read_dir(session):
+    """The project's data folder for READING. ``Session.data_dir`` creates the folder when it is read, which wrote
+    empty ``<example>_data`` folders into the installed examples; the hub only reads, so it never creates it."""
+    from opencae.project import io as pio
+    return pio.data_dir_for(session.path) if session.path else session.data_dir
+
 def _result_dir(session, study) -> Path:
-    return session.data_dir / "results" / study.id
+    return _read_dir(session) / "results" / study.id
 
 
 def _pick_study(session, run: str):
@@ -506,7 +513,7 @@ def _kinematics(session, study, res, rdir: Path, idx, t, meshes: bool, notes: li
     A failure is reported in the notes and in ``kinematics.error``; it never breaks the motion payload."""
     from opencae.mbd import kinematics as KIN
     try:
-        stamp = _stamp(rdir / "mbd.npz", rdir / KIN.JSON_NAME, session.data_dir / KIN.POINTS_NAME)
+        stamp = _stamp(rdir / "mbd.npz", rdir / KIN.JSON_NAME, _read_dir(session) / KIN.POINTS_NAME)
         stored = KIN.is_fresh(rdir)
         rep = _KIN.build(stamp, lambda: KIN.load_or_analyse(session.project, study, res, session=session))
     except Exception as exc:  # noqa: BLE001 - say what failed, keep the motion

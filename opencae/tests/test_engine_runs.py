@@ -194,7 +194,7 @@ def test_mesh_command_thermal_run_and_run_all(tmp_path):
     r = eng.execute("run all on right finger mesh=coarse")
     rows = {row[0]: row for row in r.table.rows}
     assert rows["structural"][3] == "solved (conditional)" and rows["modal"][3] == "solved (conditional)"
-    assert rows["motion"][3] == "not run" and r.kind == "warn"
+    assert rows["motion"][3] == "solved"            # 2.0: the first motion study runs (the others are named)
     assert r.data["parts"]["modal"]["rigid_modes"] == 6               # free-free: assumed and labelled
     assert "modal support" in [a.topic for a in r.assumptions]
 
@@ -270,8 +270,8 @@ def test_run_motion_through_the_runner(tmp_path):
     eng = open_copy(tmp_path, "gripper")
     assert eng.execute("fix palm face bottom").ok
     eng.session.set_active_study(study(eng, f"structural {DASH} Palm").id)
-    r = eng.execute("run motion")                 # three motion studies and none is the active study: which one?
-    assert r.kind == "question" and len(r.choices) == 4
+    r = eng.execute("run motion")                 # three motion studies, none active: the first runs, others named
+    assert r.ok and r.data["study"] == "A - prescribed closing" and "Others:" in r.text
     r = eng.execute('run motion on "A - prescribed closing"')
     assert r.ok and r.data["study"] == "A - prescribed closing" and r.job["status"] == "done"
     st = study(eng, "A - prescribed closing")
