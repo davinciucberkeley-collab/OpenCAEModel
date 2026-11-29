@@ -48,6 +48,12 @@ as options (`depth=0.1mm rake=5deg clearance=5deg radius=0.02mm width=1mm`) to o
 the part's assigned material if it is in the library, or your own data (`a=553MPa b=601MPa n=0.234 c=0.0134 m=1
 tm=1460C`). Speed and friction, if not given, are labelled assumptions.
 
+Static check of the tool and the workpiece at the moment of contact (linear elastic, CalculiX): `python -m
+opencae.examples.cutting_setup cut.step` writes the cutting geometry with the 0.1 mm cut strip and the chip-contact
+patch as their own faces; then assign materials, `assign mesh 0.15mm to Workpiece`, `refine mesh Workpiece face 3
+size=0.02mm` (new: a local element size near faces), supports with `fix`, the cutting forces with `load`, and `run
+structural on Workpiece`. Stresses above yield mean the material yields there; the linear solver does not follow it.
+
 **The simulation result is indicative.** The model has no remeshing, so the thin shear zone along the rake face is not
 resolved: in our AISI 1045 check the cutting force moved from -35 % to +15 % across mesh and mass-scaling settings.
 Each run reports its own checks (elements removed, energy balance, added mass). Use it to see how the chip forms and

@@ -37,6 +37,15 @@ while ex.More():
         fil.Add(0.02, e)
     ex.Next()
 tool = fil.Shape()
-comp = TopoDS_Compound(); bld = BRep_Builder(); bld.MakeCompound(comp); bld.Add(comp, work); bld.Add(comp, tool)
-w = STEPControl_Writer(); w.Transfer(comp, STEPControl_AsIs); w.Write(out)
+# named parts (Workpiece, Tool) so the import keeps the names
+from OCP.STEPCAFControl import STEPCAFControl_Writer
+from OCP.TCollection import TCollection_ExtendedString
+from OCP.TDataStd import TDataStd_Name
+from OCP.TDocStd import TDocStd_Document
+from OCP.XCAFDoc import XCAFDoc_DocumentTool
+doc = TDocStd_Document(TCollection_ExtendedString("cutting"))
+st = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+for name, shp in (("Workpiece", work), ("Tool", tool)):
+    TDataStd_Name.Set_s(st.AddShape(shp, False), TCollection_ExtendedString(name))
+w = STEPCAFControl_Writer(); w.SetNameMode(True); w.Transfer(doc, STEPControl_AsIs); w.Write(out)
 print("written", out)

@@ -408,8 +408,12 @@ def step_solid_names(path: Path, shape) -> list:
     def name_of(lab) -> Optional[str]:
         attr = TDataStd_Name()
         if lab.FindAttribute(TDataStd_Name.GetID_s(), attr):
-            t = attr.Get().ToExtString()
-            return t.strip() or None
+            t = attr.Get().ToExtString().strip()
+            # names a STEP writer stamps on unnamed parts carry no meaning: keep the numbered default
+            if not t or t.lower().startswith(("open cascade step translator", "unnamed", "solid", "body")) \
+                    or t.upper() in ("NONE", "NAUO"):
+                return None
+            return t
         return None
 
     def walk(lab, inherited: Optional[str], loc):

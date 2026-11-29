@@ -186,3 +186,21 @@ def test_simulated_pull_in_window():
     c = SIM.SimCase(0.15, 0.012, 0.12, 0.06, 0.08, math.radians(35), math.radians(3), 0.4, 0.8)
     out = {fc: SIM.simulate(c, fc, "speed", speed=0.02, torque_limit=0.05)["moved_in"] for fc in (3.0, 6.0, 15.0)}
     assert out[3.0] < 2e-3 and out[6.0] > 5e-3 and out[15.0] < 2e-3
+
+
+def test_refine_mesh_command(tmp_path):
+    """refine mesh puts a local element size on a face (used for the cut strip of the cutting setup)."""
+    from opencae.engine.engine import Engine
+    from opencae.examples.cutting_setup import build
+    step = build(tmp_path / "cut.step")
+    e = Engine()
+    assert e.execute(f'import "{step}"').ok
+    r = e.execute("faces of Workpiece")
+    areas = {int(row[0]): float(row[2]) for row in r.table.rows}
+    assert len(areas) == 7 and areas[3] == pytest.approx(0.1)            # the 0.1 mm cut strip is its own face
+    assert e.execute("assign mesh 0.15mm to Workpiece").ok
+    r = e.execute("refine mesh Workpiece face 3 size=0.02mm")
+    assert r.ok, r.text
+    st = next(s for s in e.session.project.studies if s.mesh_settings.refinements)
+    assert any(abs(rf.size - 0.02) < 1e-12 for rf in st.mesh_settings.refinements)
+    assert not e.execute("refine mesh Workpiece face 3").ok             # size is required

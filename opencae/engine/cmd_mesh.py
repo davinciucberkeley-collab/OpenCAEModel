@@ -98,6 +98,40 @@ def cmd_assign_mesh(ctx, args, opts):
                  data={"rows": rows, "size": first[3], "level": first[2], "order": first[4], "overridden": over})
 
 
+@command("refine mesh", "refine mesh {target} face {where}",
+         "Make the mesh finer near faces of a component (local element size); the rest keeps its size and grows "
+         "smoothly towards it. Use it where a load acts on a small area or stresses concentrate.",
+         ["refine mesh Workpiece face 3 size=0.02mm", "refine mesh bracket face hole size=0.5mm"], "Mesh",
+         options={"size": "element size at the faces (required), e.g. 0.02mm"},
+         slots={"target": "component"})
+def cmd_refine_mesh(ctx, args, opts):
+    from opencae.engine import resolve as R
+    from opencae.geometry.references import make_ref
+    from opencae.project.model import MeshRefinement
+    if not opts.get("size"):
+        raise CommandError("Give the element size at the faces: refine mesh <component> face <n> size=0.02mm")
+    t = ctx.one(args["target"])
+    body = ctx.body(t)
+    us = ctx.units
+    size = ctx.quantity(opts["size"], "length", us.length)
+    if size <= 0:
+        raise CommandError("The element size must be positive.")
+    ctx.save_point("refine mesh")
+    rows = []
+    for st in holder_studies(ctx, t):
+        faces, note = R.resolve_faces(ctx.session, body, args["where"], st)
+        if st.mesh_settings.size_max and size >= st.mesh_settings.size_max:
+            raise CommandError(f"{size:g} {us.length} is not finer than the mesh of {t.name} "
+                               f"({st.mesh_settings.size_max:g} {us.length}).")
+        n = len(st.mesh_settings.refinements) + 1
+        st.mesh_settings.refinements.append(MeshRefinement([make_ref(body, "face", int(i)) for i in faces], float(size),
+                                                           name=f"Refinement {n}"))
+        rows.append(", ".join(R.face_label(body, i, us) for i in faces))
+    ctx.engine.emit("changed", "mesh")
+    return Reply(f"{t.name}: element size {size:g} {us.length} near {rows[0]}.", "ok",
+                 chips=[f"mesh {t.name}", f"run structural on {t.name}"], data={"size": size})
+
+
 @setter("mesh")
 def _set_mesh(ctx, a, text: str):
     st = ctx.project.study_by_id(a.data.get("study") or "")
