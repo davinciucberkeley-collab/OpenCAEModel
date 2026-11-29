@@ -38,7 +38,7 @@ UNIT_TABLE = {
     "rpm": ("speed", RPM_TO_RAD_S), "rad/s": ("speed", 1.0), "deg/s": ("speed", DEG_S_TO_RAD_S),
     "n": ("force", 1.0), "kn": ("force", 1e3), "mn": ("force", 1e-3),
     "nm": ("torque", 1.0), "nmm": ("torque", 1e-3),
-    "s": ("time", 1.0), "ms": ("time", 1e-3), "min": ("time", 60.0),
+    "s": ("time", 1.0), "ms": ("time", 1e-3), "min": ("time", 60.0), "us": ("time", 1e-6), "µs": ("time", 1e-6),
     "hz": ("frequency", 1.0), "khz": ("frequency", 1e3),
     "pa": ("pressure", 1.0), "kpa": ("pressure", 1e3), "mpa": ("pressure", 1e6), "gpa": ("pressure", 1e9),
     "kg": ("mass", 1.0), "g": ("mass", 1e-3),

@@ -177,3 +177,21 @@ def test_supports_option_in_the_solver():
         X.run(m, _small(supports={"bottom": "none", "left": "none"}))
     with pytest.raises(ValueError):
         X.run(m, _small(supports={"bottom": "glued"}))
+
+
+def test_tool_motion_time(step_file, tmp_path, monkeypatch):
+    """time= sets how long the tool moves: cut length = speed x time; a cut longer than the part is refused."""
+    monkeypatch.setenv("OPENCAE_HOME", str(tmp_path / "home"))
+    from opencae.engine.engine import Engine
+    eng = Engine()
+    assert eng.execute(f'import "{step_file.as_posix()}"').ok
+    r = eng.execute("tool motion speed=3m/s time=0.15ms")
+    assert r.ok and "0.45 mm of cut" in r.text, r.text
+    rows = {row[0]: row[2] for row in eng.execute("cutting setup").table.rows}
+    assert rows["loading (tool motion)"] == "3 m/s over 0.45 mm"
+    r = eng.execute("tool motion speed=3m/s time=1ms")                 # 3 mm on a 3 mm workpiece
+    assert r.kind == "err" and "does not fit" in r.text
+    assert eng.execute("tool motion speed=3m/s time=150us").ok
+    assert eng.execute("tool motion speed=3m/s time=0.1ms length=0.3mm").kind == "err"
+    rows = {row[0]: row[2] for row in eng.execute("cutting setup time=0.1ms").table.rows}
+    assert rows["loading (tool motion)"] == "3 m/s over 0.3 mm"               # run option overrides

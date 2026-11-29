@@ -13,6 +13,7 @@ _JC_KEYS = {"a": ("A", "pressure", "mpa", 1e6), "b": ("B", "pressure", "mpa", 1e
 _OPTS = {
     "material": "Johnson-Cook material from the cutting library (see: cutting materials), e.g. material=1045",
     "speed": "cutting speed, e.g. speed=2m/s or speed=120m/min", "mu": "Coulomb friction on the tool, e.g. mu=0.3",
+    "time": "how long the tool moves, e.g. time=0.2ms (the cut length = speed x time)",
     "depth": "uncut chip thickness (depth of cut), e.g. depth=0.1mm (default: from the CAD)",
     "width": "cutting width b (default: the z extent in the CAD)",
     "rake": "rake angle, e.g. rake=5deg (default: from the tool face in the CAD)",
@@ -255,9 +256,28 @@ def _setup(ctx, args, opts, for_sim=True):
         if "separation" in opts:
             s.separation_strain = float(opts["separation"])
         cl = q("length", "length", "mm")
-        if cl is None and cfg.get("length"):
-            cl = float(cfg["length"]) * 1e3
+        t_cut = q("time", "time", "s")
+        if cl is None and t_cut is None:
+            if cfg.get("time"):
+                t_cut = float(cfg["time"])
+            elif cfg.get("length"):
+                cl = float(cfg["length"]) * 1e3
+        if t_cut is not None:
+            if t_cut <= 0:
+                raise CommandError("The cutting time must be greater than zero.")
+            cl = s.speed * t_cut * 1e3
+            notes.append(f"the tool moves for {t_cut * 1e3:.4g} ms at {s.speed:g} m/s: {cl:.4g} mm of cut")
         s.cut_length = cl * 1e-3 if cl is not None else min(0.6e-3, max(6 * s.depth, 0.3 * f["length"]))
+        max_cut = f["length"] - 3 * s.depth
+        if s.cut_length > max_cut:
+            raise CommandError(
+                f"A cut of {s.cut_length * 1e3:.4g} mm does not fit on the {f['length'] * 1e3:.4g} mm workpiece (at most "
+                f"{max_cut * 1e3:.4g} mm, so the tool stays on the part). At {s.speed:g} m/s that is at most "
+                f"{max_cut / s.speed * 1e3:.4g} ms: tool motion speed={s.speed:g}m/s time={max_cut / s.speed * 1e3:.3g}ms",
+                chips=[f"tool motion speed={s.speed:g}m/s time={0.9 * max_cut / s.speed * 1e3:.3g}ms"])
+        if s.cut_length > 1.0e-3:
+            notes.append(f"a {s.cut_length * 1e3:.3g} mm cut takes about {s.cut_length / 0.6e-3:.1f} x as long to "
+                         "compute as the default 0.6 mm")
         # the modelled window: the end of the workpiece the tool cuts through, a few depths deep, bottom fixed
         win_len = min(f["length"], s.cut_length + 10 * s.depth + 0.2e-3)
         win_h = min(f["height"], max(5 * s.depth, 0.4e-3))
@@ -405,9 +425,11 @@ def show_cutting(ctx, args, opts):
 # ------------------------------------------------------------------------------------------------ set-up steps
 @command("tool motion", "tool motion",
          "The tool's prescribed motion for the cutting simulation: cutting speed and how far it cuts",
-         ["tool motion speed=3m/s", "tool motion speed=180m/min length=0.5mm"], GROUP,
+         ["tool motion speed=3m/s", "tool motion speed=3m/s time=0.2ms", "tool motion speed=180m/min length=0.5mm"],
+         GROUP,
          options={"speed": "cutting speed (m/s, mm/s or m/min), required",
-                  "length": "how far the tool cuts (default 6 x depth, at most 0.6 mm)",
+                  "time": "how long the tool moves, e.g. 0.2ms or 200us (the cut length = speed x time)",
+                  "length": "how far the tool cuts (default 6 x depth, at most 0.6 mm); or give time=",
                   "dir": "-x or +x: the direction the tool moves (checked against the CAD)",
                   "mu": "tool-chip Coulomb friction (default 0.3, assumed)"})
 def tool_motion(ctx, args, opts):
@@ -419,12 +441,22 @@ def tool_motion(ctx, args, opts):
     cfg = _cfg(ctx)
     cfg["speed"] = sp
     txt = f"The tool moves at {sp:g} m/s ({sp * 60:g} m/min)"
+    if "length" in opts and "time" in opts:
+        raise CommandError("Give either time= or length= (one follows from the other and the speed).")
     if "length" in opts:
         L = ctx.quantity(opts["length"], "length", "mm") * 1e-3
         if L <= 0:
             raise CommandError("length= must be greater than zero.")
         cfg["length"] = L
-        txt += f" over {L * 1e3:g} mm"
+        cfg.pop("time", None)
+        txt += f" over {L * 1e3:g} mm ({L / sp * 1e3:.4g} ms)"
+    if "time" in opts:
+        T = ctx.quantity(opts["time"], "time", "s")
+        if T <= 0:
+            raise CommandError("time= must be greater than zero, e.g. time=0.2ms")
+        cfg["time"] = T
+        cfg.pop("length", None)
+        txt += f" for {T * 1e3:.4g} ms ({sp * T * 1e3:.4g} mm of cut)"
     if "dir" in opts:
         from opencae.cutting import geometry as GEO
         work, tool = _bodies(ctx, None, None)
@@ -435,6 +467,23 @@ def tool_motion(ctx, args, opts):
         if want != geo["found"]["direction"]:
             raise CommandError(f"In the CAD the tool sits on the side that makes it move {geo['found']['direction']}"
                                f", not {want}. Move the tool in the CAD, or leave dir= out.")
+    if "time" in opts or "length" in opts:            # the cut must fit on the workpiece
+        try:
+            from opencae.cutting import geometry as GEO
+            work, tool = _bodies(ctx, None, None)
+            to_m = {"mm": 1e-3, "m": 1.0, "cm": 1e-2, "in": 0.0254, "um": 1e-6}.get(str(ctx.units.length).lower(), 1e-3)
+            f = GEO.read_setup(work, tool, to_m)["found"]
+        except CommandError:
+            f = {}
+        if f.get("length") and f.get("depth"):
+            cut = cfg.get("length") or sp * cfg["time"]
+            max_cut = f["length"] - 3 * f["depth"]
+            if cut > max_cut:
+                raise CommandError(
+                    f"A cut of {cut * 1e3:.4g} mm does not fit on the {f['length'] * 1e3:.4g} mm workpiece (at most "
+                    f"{max_cut * 1e3:.4g} mm, so the tool stays on the part). At {sp:g} m/s that is at most "
+                    f"{max_cut / sp * 1e3:.4g} ms.",
+                    chips=[f"tool motion speed={sp:g}m/s time={0.9 * max_cut / sp * 1e3:.3g}ms"])
     if "mu" in opts:
         mu = float(opts["mu"])
         if not 0 <= mu < 2:
