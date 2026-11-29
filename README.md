@@ -28,6 +28,32 @@ Try it: `open gripper_motor` → `run motion` → `check motor` → `run kinemat
 motion loads at peak` → `motor impact` → `assumptions`. Ratings typed in or estimated from size are labelled: a motor
 check on them is "not a verified pass" until datasheet values are given.
 
+### Orthogonal cutting (chip formation)
+
+The structural solver is linear and cannot remove material, so 2.0 adds its own cutting model: a 2-D plane-strain
+explicit finite-element solver with Johnson-Cook plasticity (strain, strain-rate and temperature), adiabatic heating,
+a rigid tool with rake, clearance and edge radius, Coulomb friction on the rake face, and element deletion along the
+parting line so the chip separates. A Merchant hand calculation is always shown beside it.
+
+| You type | What happens |
+|---|---|
+| `cutting materials` | the Johnson-Cook data built in (AISI 1045, AISI 4340, Al 2024-T351, OFHC copper) with sources |
+| `cutting estimate` | Merchant: forces, chip thickness, shear angle, shear-plane temperature (seconds) |
+| `run cutting material=1045 speed=2m/s mu=0.3` | the chip-formation simulation (about 1-3 minutes): forces, chip, stress and plastic strain in the workpiece below the cut, temperature, an animated chip and a report |
+| `show cutting` | opens the last report (fields, forces, stress below the tool, chip animation) |
+
+The workpiece and tool are found in the imported assembly (the tool by name - tool, insert, cutter, blade - or as the
+higher body). Depth of cut, width, rake and clearance angles and edge radius are read from the CAD; give any of them
+as options (`depth=0.1mm rake=5deg clearance=5deg radius=0.02mm width=1mm`) to override. Material: `material=1045`,
+the part's assigned material if it is in the library, or your own data (`a=553MPa b=601MPa n=0.234 c=0.0134 m=1
+tm=1460C`). Speed and friction, if not given, are labelled assumptions.
+
+**The simulation result is indicative.** The model has no remeshing, so the thin shear zone along the rake face is not
+resolved: in our AISI 1045 check the cutting force moved from -35 % to +15 % across mesh and mass-scaling settings.
+Each run reports its own checks (elements removed, energy balance, added mass). Use it to see how the chip forms and
+where stress and heat concentrate in the workpiece; confirm forces with a dynamometer or a dedicated code (e.g. Abaqus
+Explicit/ALE, DEFORM, AdvantEdge).
+
 ---
 
 OpenCAE Studio is a desktop program for engineering drones. You give it a CAD file and a sheet of numbers

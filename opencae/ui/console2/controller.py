@@ -342,6 +342,10 @@ class Console2(QObject):
                 self._show_view(payload)
             elif event == "selection":
                 self._sync_selection(payload or [])
+            elif event == "open_file" and payload:
+                from PySide6.QtCore import QUrl
+                from PySide6.QtGui import QDesktopServices
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(payload)))
         except Exception:  # noqa: BLE001
             log.exception("console2 event %s failed", event)
 
