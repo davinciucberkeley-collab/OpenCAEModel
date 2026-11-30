@@ -99,3 +99,37 @@ def test_apply_load_enters_the_motion(eng, tmp_path):
     assert effort == pytest.approx(2 * 0.090, rel=0.05)                            # 2 N at 90 mm from the axis
     assert eng.execute("remove applied load Payload").ok
     assert eng.execute("applied loads").table.rows == []
+
+
+@pytest.mark.solver
+def test_conditions_on_bonded_parts_go_to_the_bonded_study(eng, tmp_path):
+    """A support asked for during the run (answered with fix ...) lands in the bonded study, and one left on a
+    part's own study is moved in at the next run - the question does not come back."""
+    if not eng.session.backend.executable():
+        pytest.skip("CalculiX not installed")
+    step = _write_step(tmp_path / "two.step", {"Holder": _box(0, 0, 0, 20, 10, 10),
+                                              "Beam": _box(20.3, 0, 0, 40, 10, 10)})
+    assert eng.execute(f'import "{step}"').ok
+    assert eng.execute("assume ask").ok
+    assert eng.execute("define material Al E=70GPa nu=0.33 rho=2700 yield=200MPa").ok
+    assert eng.execute("assign material Al to assembly").ok
+    assert eng.execute("bond assembly gap=0.5mm").ok
+    assert eng.execute("load Beam face +x force=100N dir=-z").ok
+    r = eng.execute("run structural on assembly mesh=coarse")
+    assert r.kind == "question" and "no support" in r.text
+    r = eng.execute("fix Holder face -x")
+    assert r.ok and "bonded parts" in r.text
+    r = eng.execute("run structural on assembly mesh=coarse")
+    assert r.ok and "solved" in r.text, r.text
+    # a support left on a part's own study (as an older version put it) is moved in
+    from opencae.engine.cmd_bond import bonded_study
+    from opencae.engine.cmd_loads import add_fixed
+    p = eng.session.project
+    sb = bonded_study(p)
+    holder = next(b for b in eng.session.bodies.values() if b.name == "Holder")
+    own = eng.session.new_study("Holder alone", "linear_static", [holder.id], activate=False)
+    sb.constraints = []
+    add_fixed(None, own, holder, [0])
+    r = eng.execute("run structural on assembly mesh=coarse")
+    assert r.ok and "Moved into" in r.text, r.text
+    assert any(c.kind == "fixed" for c in sb.constraints) and not own.constraints

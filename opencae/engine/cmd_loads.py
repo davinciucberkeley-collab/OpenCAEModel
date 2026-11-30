@@ -26,7 +26,13 @@ def _faces_text(ctx, body, faces: list) -> str:
 
 
 def setup_study(ctx, analysis: str, target):
-    """The study that holds the set-up of this component for this analysis (the active one when it fits)."""
+    """The study that holds the set-up of this component for this analysis (the active one when it fits). A part
+    glued to others with bond belongs to the bonded study: its supports and loads go there."""
+    if analysis == "structural":
+        from opencae.engine.cmd_bond import bonded_study
+        sb = bonded_study(ctx.project)
+        if sb is not None and target.id in sb.analysis_body_ids():
+            return sb
     st, _ = ctx.study_for(analysis, [target], prefer_active=True)
     return st
 

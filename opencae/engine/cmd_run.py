@@ -385,6 +385,10 @@ def plan_ccx(ctx, analysis: str, targets: list, opts: dict, per_component: bool 
 def _prepare_bonded(ctx, analysis: str, group: list, st, opts: dict) -> Plan:
     """The bonded study as the plan of a group of bonded parts (its bodies may include more parts than the
     group when the bonds form several groups: then the study is solved with all of them)."""
+    from opencae.engine.cmd_bond import _move_conditions
+    moved = _move_conditions(ctx, st, st.analysis_body_ids())   # given on a part's own study: they belong here
+    if moved:
+        ctx.notes.append(f"Moved into {st.name}: " + "; ".join(moved) + ".")
     plan = Plan(analysis, group, st)
     _prepare_structural(ctx, plan)
     if plan.skip:
