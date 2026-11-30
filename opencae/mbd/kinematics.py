@@ -747,8 +747,8 @@ def explain(rep: dict) -> tuple:
         verb = "moves" if j["unit"] == "mm" else "turns"
         S.append(f"The motion is driven at the {j['joint']} ({mode}): it {verb} from "
                  f"{W.n(f'joint_ranges.{k}.start', j['start'], j['unit'])}{_u(j['unit'])} to "
-                 f"{W.n(f'joint_ranges.{k}.end', j['end'], j['unit'])}{_u(j['unit'])} in "
-                 f"{W.n('duration_s', T, 's')} s.")
+                 f"{W.n(f'joint_ranges.{k}.end', j['end'], j['unit'])}{_u(j['unit'])} within the "
+                 f"{W.n('duration_s', T, 's')} s of the study (its drive sets when).")
 
     # path of each tip
     for p in shown:

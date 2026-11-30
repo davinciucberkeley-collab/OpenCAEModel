@@ -167,7 +167,9 @@ def interaction_blocks(mesh: FEMesh, inter: list[dict], material, us: UnitSystem
             out.write(f"*SURFACE, NAME=I{k}_{side.upper()}, TYPE=ELEMENT\n")
             out.write("".join(f"{e + 1}, S{f}\n" for e, f in it[side]))
         if it["kind"] == "bonded":
-            out.write(f"*TIE, NAME=TIE{k}, POSITION TOLERANCE={_fmt(tol)}, ADJUST=NO\nI{k}_SLAVE, I{k}_MASTER\n")
+            # a bond across a measured gap (bond command) carries its own tolerance, in the deck's length unit
+            t_k = max(tol, float((it.get("params") or {}).get("tolerance") or 0.0))
+            out.write(f"*TIE, NAME=TIE{k}, POSITION TOLERANCE={_fmt(t_k)}, ADJUST=NO\nI{k}_SLAVE, I{k}_MASTER\n")
         else:
             K = float(it["params"].get("stiffness") or 0.0) or 10.0 * E / h
             mu = float(it["params"].get("friction", 0.0))

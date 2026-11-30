@@ -835,3 +835,77 @@ def _check_motor(ctx, args, opts):
                  kind="ok" if chk["ok"] else "warn",
                  table=Table(["Quantity", "Value", "Unit", "Note"], rows, f"Motor check: {m.name}"),
                  chips=[f"motor info {m.name}"], data=data)
+
+
+# ============================================================================================== applied loads
+@command("apply load", "apply load {target} at {point}",
+         "Put an external force (a payload, a tool reaction) on a part in the motion study, at a point; it acts "
+         "throughout the motion (gravity-like with frame=assembly, or turning with the part with frame=body)",
+         ["apply load Left_jaw at -103,20,210 force=1.25N dir=-z",
+          "apply load gripper at 0,0,250 force=5N dir=-z moment=0.1Nm mdir=y"], "Motion",
+         options={"force": "force, e.g. 2.5N (required)", "dir": "-z (default), +x .. or a,b,c",
+                  "moment": "optional moment, e.g. 0.1Nm", "mdir": "moment axis (default z)",
+                  "frame": "assembly (fixed directions, default: a hanging payload) or body (turns with the part)",
+                  "name": "load name", "study": "motion study name"},
+         slots={"target": "component"})
+def _apply_load(ctx, args, opts):
+    from opencae.assembly.model import AppliedLoad
+    if "force" not in opts and "moment" not in opts:
+        raise CommandError("Give the force: apply load <part> at x,y,z force=2.5N dir=-z (a load is never assumed)")
+    rb = _rbody(ctx, args["target"])
+    pt = _vec(args["point"], "the point")
+    F = _q(ctx, opts["force"], "force", "N") if "force" in opts else 0.0
+    d = np.asarray(_vec(opts.get("dir", "-z"), "dir"), float)
+    if np.linalg.norm(d) == 0:
+        raise CommandError("dir= must not be zero")
+    d = d / np.linalg.norm(d)
+    Mv = [0.0, 0.0, 0.0]
+    if "moment" in opts:
+        M = _q(ctx, opts["moment"], "torque", "Nm")
+        md = np.asarray(_vec(opts.get("mdir", "z"), "mdir"), float)
+        Mv = (M * md / np.linalg.norm(md)).tolist()
+    frame = str(opts.get("frame", "assembly")).lower()
+    if frame not in ("assembly", "body"):
+        raise CommandError("frame= is assembly or body")
+    st = _motion_study(ctx, opts)
+    _save(ctx, "apply load")
+    S = get_mbd(st)
+    name = opts.get("name") or f"Load {len(S.loads) + 1} on {rb.name}"
+    S.loads = [x for x in S.loads if x.name != name] + [AppliedLoad(
+        name=name, body=rb.id, point=list(pt), force_N=(F * d).tolist(), moment_Nm=Mv, frame=frame,
+        note="given with apply load")]
+    set_mbd(st, S)
+    u = ctx.project.unit_system.split("-")[0]
+    return Reply(f"'{name}': {F:g} N towards {', '.join(f'{x:.3g}' for x in d)} on {rb.name} at "
+                 f"({', '.join(f'{x:g}' for x in pt)}) {u}, {frame} frame, through the whole motion (study "
+                 f"'{st.name}'). It enters the joint torques and, through the motion loads, every part's stress.",
+                 chips=["run motion", "applied loads"], data={"study": st.name, "load": name})
+
+
+@command("applied loads", "applied loads", "List the external loads of the motion study", ["applied loads"],
+         "Motion", options={"study": "motion study name"})
+def _applied_loads(ctx, args, opts):
+    st = _motion_study(ctx, opts, create=False)
+    S = get_mbd(st)
+    asm = _asm(ctx)
+    rows = [[ld.name, _bname(asm, ld.body), ", ".join(f"{x:g}" for x in ld.point),
+             ", ".join(f"{x:.4g}" for x in ld.force_N), ", ".join(f"{x:.4g}" for x in ld.moment_Nm), ld.frame]
+            for ld in S.loads]
+    return Reply(f"{len(rows)} applied load(s) in '{st.name}'.", "info",
+                 table=Table(["name", "part", "point", "force N", "moment N m", "frame"], rows),
+                 chips=["apply load", "run motion"])
+
+
+@command("remove applied load", "remove applied load {name}", "Remove an external load of the motion study",
+         ["remove applied load Load 1 on Left_jaw"], "Motion", options={"study": "motion study name"})
+def _remove_applied_load(ctx, args, opts):
+    st = _motion_study(ctx, opts, create=False)
+    S = get_mbd(st)
+    nm = args["name"].strip().strip("\"'").lower()
+    keep = [x for x in S.loads if x.name.lower() != nm]
+    if len(keep) == len(S.loads):
+        raise CommandError(f"No applied load called '{args['name']}'.", chips=["applied loads"])
+    _save(ctx, "remove applied load")
+    S.loads = keep
+    set_mbd(st, S)
+    return Reply(f"Applied load '{args['name']}' removed.", "ok", chips=["applied loads"])

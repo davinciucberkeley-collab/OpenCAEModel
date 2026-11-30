@@ -360,10 +360,43 @@ def _row(ctx, plan: Plan) -> list:
 
 
 def plan_ccx(ctx, analysis: str, targets: list, opts: dict, per_component: bool = True) -> list:
-    """Set up every study of the run. Every assumption and every question happens here, before any solver starts."""
+    """Set up every study of the run. Every assumption and every question happens here, before any solver starts.
+    Parts joined by bonds (bond command) are one group, solved together in the bonded study."""
     need_ccx(ctx)
     groups = [[t] for t in targets] if per_component else [targets]
+    if per_component and analysis == "structural" and len(targets) > 1:
+        from opencae.engine.cmd_bond import bond_groups, bonded_study
+        st_b = bonded_study(ctx.project)
+        if st_b is not None:
+            by_id = {t.id: t for t in targets}
+            groups = [[by_id[i] for i in g] for g in bond_groups(ctx.project, list(by_id))]
+            for g in groups:
+                if len(g) > 1 and not set(t.id for t in g) <= set(st_b.analysis_body_ids()):
+                    raise CommandError("The bonded parts are not all in the bonded study; bond them again: "
+                                       "bond assembly", chips=["bond assembly", "bonds"])
+            bonded = [t for g in groups if len(g) > 1 for t in g]
+            plans = [_prepare_bonded(ctx, analysis, bonded, st_b, opts)] if bonded else []
+            plans += [prepare(ctx, analysis, g, opts) for g in groups if len(g) == 1]
+            return _check_plans(ctx, analysis, plans)
     plans = [prepare(ctx, analysis, g, opts) for g in groups]
+    return _check_plans(ctx, analysis, plans)
+
+
+def _prepare_bonded(ctx, analysis: str, group: list, st, opts: dict) -> Plan:
+    """The bonded study as the plan of a group of bonded parts (its bodies may include more parts than the
+    group when the bonds form several groups: then the study is solved with all of them)."""
+    plan = Plan(analysis, group, st)
+    _prepare_structural(ctx, plan)
+    if plan.skip:
+        return plan
+    ensure_material(ctx, st, [t for t in R.component_targets(ctx.session) if t.id in st.analysis_body_ids()])
+    ensure_mesh(ctx, st, plan.label, opts)
+    if not ctx.supports(st):
+        assume_support(ctx, st, plan.targets)
+    return plan
+
+
+def _check_plans(ctx, analysis: str, plans: list) -> list:
     if not [p for p in plans if not p.skip]:
         names = ", ".join(p.label for p in plans[:4])
         what = "load" if analysis == "structural" else "heat input"

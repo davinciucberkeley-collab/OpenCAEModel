@@ -84,6 +84,12 @@ def cmd_assign_mesh(ctx, args, opts):
             size, level = apply_mesh(ctx, st, args["level"], opts.get("order"))
             over += ctx.ledger.override("mesh", study=st.id)
             rows.append([t.name, st.name, level, size, st.mesh_settings.element_order])
+    from opencae.engine.cmd_bond import bonded_study
+    sb = bonded_study(ctx.project)          # parts glued by bond: their shared study gets the density too
+    if sb is not None and {t.id for t in targets} & set(sb.analysis_body_ids()):
+        size, level = apply_mesh(ctx, sb, args["level"], opts.get("order"))
+        over += ctx.ledger.override("mesh", study=sb.id)
+        rows.append(["(bonded parts)", sb.name, level, size, sb.mesh_settings.element_order])
     us = ctx.units
     names = ", ".join(t.name for t in targets)
     first = rows[0]

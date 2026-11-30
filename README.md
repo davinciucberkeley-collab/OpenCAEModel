@@ -76,6 +76,21 @@ Each run reports its own checks (elements removed, energy balance, added mass). 
 where stress and heat concentrate in the workpiece; confirm forces with a dynamometer or a dedicated code (e.g. Abaqus
 Explicit/ALE, DEFORM, AdvantEdge).
 
+### Assemblies with clearances, payloads in motion, stress per part
+
+| You type | What happens |
+|---|---|
+| `bond assembly gap=1.5mm` | glues every pair of parts closer than the gap (pins in holes, spaced links) with tied meshes; the bonded parts share one study and `run structural on assembly` solves them together as one structure. Supports and loads already given move into it. `bonds`, `unbond all` |
+| `stress by part` | maximum von Mises stress of every part of a solved multi-part study, where it is, and each part's safety factor against its own material's yield |
+| `show stress on <part>` | in a multi-part study: that part's own maximum and safety factor |
+| `displace <part> face <f> ux=0 uz=-0.5mm` | prescribed displacement (each component held, set or free) |
+| `apply load <part> at x,y,z force=1.25N dir=-z` | a payload or tool force in the motion study; it enters the joint torques and, through `run structural on assembly with motion loads`, every part's stress. `applied loads`, `remove applied load <name>` |
+
+Without bonds, `run structural on assembly` solves each part on its own with its own supports and loads. A bond
+is stiff glue: no joint rotates through it (a linear static model of the assembly, like the bonded contacts other
+FE programs create). Peak stresses at the edges of bonded faces and at sharp corners depend on the mesh; compare
+two mesh densities. A medium mesh of a 14-part arm needed about 6 GB of memory in CalculiX.
+
 ### Grippers: finger mechanism, scooping and roller grasps
 
 For grippers whose fingers are closed-loop linkages (four-bars, Hoekens straight-line linkages, parallelograms) and

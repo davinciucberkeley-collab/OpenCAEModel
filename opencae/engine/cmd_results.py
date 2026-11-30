@@ -166,14 +166,26 @@ def cmd_show(ctx, args, opts):
                            f"{', '.join(rs.available()[:8])}.")
     from opencae.postprocessing.summary import unit_for
     v = np.asarray(rs.quantity(key), float)
+    part = _part_in_mesh(ctx, mesh, target_text)
+    if part is not None:                 # one part of a multi-part (bonded) study: only its own nodes
+        nodes = _part_nodes(mesh, part.id)
+        vv = np.full_like(v, np.nan)
+        vv[nodes] = v[nodes]
+        v = vv
     i, j = int(np.nanargmax(v)), int(np.nanargmin(v))
     unit = unit_for(unit_kind, us)
     tiny = 1e-9 * max(float(np.abs(mesh.nodes).max()), 1e-30)
     at = ", ".join(f"{0.0 if abs(float(c)) < tiny else float(c):.4g}" for c in mesh.nodes[i])
     live = ctx.conditional(st)
     current = ctx.project.results_are_current(st)
-    txt = (f"{label.capitalize()} of {st.name}: max {float(v[i]):.5g} {unit} at ({at}) {us.length}, "
+    where = f"{part.name} (in {st.name})" if part is not None else st.name
+    txt = (f"{label.capitalize()} of {where}: max {float(v[i]):.5g} {unit} at ({at}) {us.length}, "
            f"min {float(v[j]):.5g} {unit}.")
+    if part is not None and key == "S_vm":
+        m = ctx.project.material_for_body(part.id, st)
+        if m is not None and m.yield_strength:
+            sf = m.yield_strength * us.stress_from_si / float(v[i])
+            txt += f" Safety factor of {part.name} against its own yield ({m.name}): {sf:.3g}."
     if not current:
         txt += " These results are out of date: the set-up changed since they were solved."
     if live:
@@ -184,6 +196,64 @@ def cmd_show(ctx, args, opts):
                  data={"field": field, "key": key, "study": st.name, "study_id": st.id, "max": float(v[i]),
                        "min": float(v[j]), "unit": unit, "max_at": [float(c) for c in mesh.nodes[i]],
                        "current": current, "assumption_ids": [a.id for a in live]})
+
+
+def _part_in_mesh(ctx, mesh, target_text: str):
+    """The component named, when it is one of several parts in this mesh; else None."""
+    if not target_text or len(getattr(mesh, "body_ids", []) or []) < 2:
+        return None
+    try:
+        t = ctx.one(target_text)
+    except Exception:  # noqa: BLE001 - a study name, not a component
+        return None
+    return t if t.id in mesh.body_ids else None
+
+
+def _part_nodes(mesh, body_id: str) -> np.ndarray:
+    els = mesh.body_elements(body_id)
+    return np.unique(np.asarray(mesh.elements)[els].ravel()) if len(els) else np.zeros(0, dtype=np.int64)
+
+
+@command("stress by part", ["stress by part [{study}]", "stresses by part [{study}]"],
+         "Maximum von Mises stress of every part of a solved multi-part study, where it is, and each part's safety "
+         "factor against its own material's yield", ["stress by part"], "Results", slots={"study": "study"})
+def cmd_stress_by_part(ctx, args, opts):
+    s, us, p = ctx.session, ctx.units, ctx.project
+    text = args.get("study") if isinstance(args.get("study"), str) else ""
+    st = _pick_study(ctx, "stress", text)
+    mesh, rs = s.load_study_results(st.id)
+    if rs is None or mesh is None:
+        raise CommandError(f"The stored results of {st.name} could not be read. Run it again.")
+    key = FIELD_KEYS["stress"][1]
+    v = np.asarray(rs.quantity(key), float)
+    d = np.asarray(rs.quantity(FIELD_KEYS["displacement"][1]), float) if FIELD_KEYS["displacement"][1] in \
+        rs.available() else None
+    from opencae.postprocessing.summary import unit_for
+    su, lu = unit_for("stress", us), us.length
+    rows = []
+    for bid in mesh.body_ids:
+        nodes = _part_nodes(mesh, bid)
+        if not len(nodes):
+            continue
+        k = nodes[int(np.nanargmax(v[nodes]))]
+        m = p.material_for_body(bid, st)
+        sf = (m.yield_strength * us.stress_from_si / float(v[k])) if (m and m.yield_strength and v[k] > 0) else None
+        name = s.bodies[bid].name if bid in s.bodies else bid
+        rows.append([name, m.name if m else "none", round(float(v[k]), 4),
+                     ", ".join(f"{float(c):.4g}" for c in mesh.nodes[k]),
+                     round(sf, 3) if sf is not None else "no yield",
+                     round(float(np.nanmax(d[nodes])), 5) if d is not None else "-"])
+    rows.sort(key=lambda r: -r[2])
+    low = [r for r in rows if isinstance(r[4], float)]
+    txt = f"{st.name}: {len(rows)} parts."
+    if low:
+        w = min(low, key=lambda r: r[4])
+        txt += (f" Lowest safety factor: {w[0]} ({w[4]:g}, {w[2]:g} {su} against the yield of {w[1]}). "
+                "Peaks at sharp corners and at the edges of bonded faces depend on the mesh: compare medium and "
+                "fine meshes before reading them as the part's strength.")
+    return Reply(txt, "info", table=Table(["part", "material", f"max von Mises {su}", f"at ({lu})",
+                                           "safety factor (own yield)", f"max displacement {lu}"], rows),
+                 chips=["show stress", "report"], data={"rows": rows, "study": st.name})
 
 
 def _one_solved_study(ctx, text: str):
