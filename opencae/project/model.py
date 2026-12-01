@@ -416,6 +416,18 @@ class AnalysisSettings:
     # material temperature for temperature-dependent properties (degC); None = table not used
     operating_temperature: Optional[float] = None
     cfd_solver: str = "openfoam"  # flow studies run on OpenFOAM only (older files naming another solver are migrated on load)
+    # --- flow physics (added in 2.0): pressure- or density-based, energy equation, viscosity
+    flow_solver: str = "pressure"  # pressure (SIMPLE: simpleFoam / rhoSimpleFoam) | density (rhoCentralFoam)
+    flow_energy: bool = False  # solve the energy equation (temperature field, wall heat flux)
+    flow_inviscid: bool = False  # Euler flow: no viscosity, no heat conduction, walls are slip
+    fluid_temperature: float = 20.0  # inlet / far-field temperature, °C
+    fluid_pressure: float = 101325.0  # operating (absolute) pressure at the outlet, Pa
+    fluid_cp: float = 0.0  # J/(kg K); 0 = from the fluid table
+    fluid_conductivity: float = 0.0  # W/(m K); 0 = from the fluid table
+    wall_temperature: Optional[float] = None  # energy: uniform wall temperature °C (None = adiabatic walls)
+    wall_temperature_file: str = ""  # energy: wall temperature point cloud (npz, data dir relative; coupling)
+    flow_time: float = 0.0  # density-based: physical time to march to steady state, s (0 = 3 flow-throughs)
+    flow_restart: str = ""  # folder (data dir relative) with the fields of an earlier solve to start from
 
     _ADDED = {"n_modes": 10, "freq_min": 0.0, "time_total": 100.0, "time_step": 1.0,
               "initial_temperature": 20.0, "temperature_source_study": "", "reference_temperature": 20.0,
@@ -423,7 +435,10 @@ class AnalysisSettings:
               "fluid_viscosity": 1.813e-5, "flow_model": "laminar", "cfd_iterations": 2000, "cfd_cfl": 100.0,
               "cfd_residual": -6.0, "turbulence_intensity": 0.05, "turbulent_viscosity_ratio": 10.0,
               "cfd_dimension": "3d", "cfd_face": "", "ref_area": 0.0, "ref_velocity": 0.0,
-              "operating_temperature": None, "cfd_solver": "openfoam"}
+              "operating_temperature": None, "cfd_solver": "openfoam", "flow_solver": "pressure",
+              "flow_energy": False, "flow_inviscid": False, "fluid_temperature": 20.0, "fluid_pressure": 101325.0,
+              "fluid_cp": 0.0, "fluid_conductivity": 0.0, "wall_temperature": None, "wall_temperature_file": "",
+              "flow_time": 0.0, "flow_restart": ""}
 
     def settings_dict(self) -> dict:
         d = asdict(self)

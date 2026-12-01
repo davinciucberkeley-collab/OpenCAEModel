@@ -7,7 +7,7 @@ from opencae.postprocessing.results import equilibrium_check
 
 UNIT_LABELS = {"temperature": "°C", "heat_flux": "W/m²", "temperature_gradient": "K/m",
                "mode_shape": "relative (mass-normalised)", "velocity": "m/s", "pressure_si": "Pa",
-               "viscosity": "Pa·s"}
+               "viscosity": "Pa·s", "mach": "", "density": "kg/m³"}
 
 
 def unit_for(kind: str, us) -> str:

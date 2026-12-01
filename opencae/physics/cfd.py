@@ -36,7 +36,7 @@ class FlowModel:
 
 
 class FlowPhysics:
-    name = "Incompressible flow (OpenFOAM)"
+    name = "Flow (OpenFOAM: pressure- or density-based, optional energy equation)"
     solver = "openfoam"
     analysis_types = ("cfd_incompressible",)
     equations = [
@@ -44,8 +44,16 @@ class FlowPhysics:
         ("Momentum (steady)", "ρ (u·∇) u = −∇p + ∇·[(μ + μ_t)(∇u + ∇uᵀ)]"),
         ("Turbulence", "laminar: μ_t = 0;  SA: one-equation Spalart–Allmaras;  SST: Menter k–ω SST"),
         ("Boundary conditions", "inlet: u = U n;  outlet: p = p̄;  wall: u = 0;  slip: u·n = 0"),
+        ("Energy (energy=on, coupled, density-based)", "∇·(ρ u h) = ∇·(α_eff ∇h) + u·∇p (pressure-based "
+         "rhoSimpleFoam; ideal gas or constant-density liquid); density-based rhoCentralFoam solves the conservative "
+         "mass / momentum / total-energy equations with Kurganov central-upwind fluxes"),
+        ("Inviscid (Euler)", "μ = 0: no viscous stress, no heat conduction; walls are slip (u·n = 0)"),
     ]
-    assumptions = ["Steady, incompressible, isothermal, Newtonian fluid with constant density and viscosity.",
+    assumptions = ["Default: steady, incompressible, isothermal, Newtonian fluid with constant density and viscosity. "
+                   "With the energy equation: ideal gas (or constant-density liquid) with constant cp, viscosity "
+                   "and Prandtl number; wall heat flux reported positive from the wall into the fluid.",
+                   "Density-based runs march the unsteady equations to a steady state (3 flow-throughs of the box by "
+                   "default); they are meant for compressible gas flow (Mach > ~0.3) and are slow at low speed.",
                    "RANS turbulence models predict the mean flow only; wall-resolved meshes (y+ ~ 1) are needed "
                    "for accurate wall shear with SA/SST.",
                    "Uniform velocity inlets; at inlet edges touching no-slip walls the velocity is zero, so the "

@@ -21,7 +21,7 @@ SIDE_WORDS = {"left", "right", "front", "back", "rear", "upper", "lower", "top",
               "fr", "rl", "rr", "first", "second", "third", "fourth"}
 STRUCTURAL_SUPPORTS = ("fixed", "displacement", "symmetry")
 HEAT_INPUTS = ("heat_flux", "heat_power", "heat_generation")
-HEAT_SINKS = ("convection", "radiation")
+HEAT_SINKS = ("convection", "radiation", "convection_field")
 
 
 def strip_side(name: str) -> str:

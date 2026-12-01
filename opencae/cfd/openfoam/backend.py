@@ -71,7 +71,8 @@ class OpenFOAMBackend:
     def analyse(self, text: str, returncode: int, job_dir: Path, jobname: str):
         errs, warns = [], []
         logs = ""
-        for name in ("log.simpleFoam", "log.snappyHexMesh", "log.blockMesh"):
+        for name in ("log.simpleFoam", "log.rhoSimpleFoam", "log.rhoCentralFoam", "log.snappyHexMesh",
+                     "log.blockMesh"):
             f = Path(job_dir) / name
             if f.exists():
                 logs += f.read_text(errors="replace")[-20000:]
@@ -209,20 +210,56 @@ def read_yplus(case: Path) -> dict:
     return out
 
 
+SOLVER_LOGS = ("log.simpleFoam", "log.rhoSimpleFoam", "log.rhoCentralFoam")
+
+
 def read_log(case: Path) -> dict:
-    f = Path(case) / "log.simpleFoam"
+    f = next((Path(case) / n for n in SOLVER_LOGS if (Path(case) / n).exists()), Path(case) / SOLVER_LOGS[0])
     txt = f.read_text(errors="replace") if f.exists() else ""
-    its = re.findall(r"^Time = (\d+)", txt, re.M)
+    times = re.findall(r"^Time = ([-+\deE.]+)", txt, re.M)
     m = re.search(r"SIMPLE solution converged in (\d+) iterations", txt)
     res = {k: [float(x) for x in re.findall(rf"Solving for {k}, Initial residual = ([-+\deE.]+)", txt)]
-           for k in ("Ux", "Uy", "Uz", "p", "k", "omega", "nuTilda")}
-    return {"iterations": int(its[-1]) if its else 0, "converged": bool(m),
-            "final_initial_residual": {k: v[-1] for k, v in res.items() if v}}
+           for k in ("Ux", "Uy", "Uz", "p", "h", "e", "k", "omega", "nuTilda")}
+    out = {"iterations": len(times), "converged": bool(m),
+           "final_initial_residual": {k: v[-1] for k, v in res.items() if v}}
+    if f.name == "log.rhoCentralFoam" and times:
+        out["physical_time_s"] = float(times[-1])
+    return out
+
+
+def read_heat_flux(case: Path) -> dict:
+    """Integrated wall heat flow per patch (W, positive = from the wall into the fluid) from the wallHeatFlux
+    function object (last line of postProcessing/wallHeatFlux/*/wallHeatFlux.dat)."""
+    f = sorted(glob.glob(str(Path(case) / "postProcessing" / "wallHeatFlux" / "*" / "wallHeatFlux.dat")))
+    out = {}
+    if not f:
+        return out
+    hist: dict = {}                      # time -> total over all patches
+    last_time = None
+    for line in Path(f[-1]).read_text(errors="replace").splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        parts = line.split()
+        if len(parts) >= 5:
+            if parts[0] != last_time:
+                out, last_time = {}, parts[0]
+            out[parts[1]] = {"min_W_m2": float(parts[2]), "max_W_m2": float(parts[3]), "total_W": float(parts[4])}
+            try:
+                hist[float(parts[0])] = hist.get(float(parts[0]), 0.0) + float(parts[4])
+            except ValueError:
+                pass
+    if len(hist) > 10 and out:
+        v = [hist[k] for k in sorted(hist)]
+        n = max(1, len(v) // 10)
+        ref, last = v[-n - 1], v[-1]
+        out["_change_last_10pct"] = abs(last - ref) / max(abs(last), 1e-30)
+    return out
 
 
 def read_case(case: Path, rho: float) -> dict:
     import pyvista as pv
-    out = {"forces": read_forces(case), "yplus": read_yplus(case), "log": read_log(case)}
+    out = {"forces": read_forces(case), "yplus": read_yplus(case), "log": read_log(case),
+           "heat": read_heat_flux(case)}
     v = _latest_vtm(case)
     if v is not None:
         mb = pv.read(str(v))
@@ -234,14 +271,14 @@ def read_case(case: Path, rho: float) -> dict:
     return out
 
 
-def patch_flux(poly, rho: float) -> dict:
+def patch_flux(poly, rho: float, p_ref: Optional[float] = None) -> dict:
     """Volume flow (outward), area and mean pressure of a boundary patch (OpenFOAM face data)."""
     pd = poly.compute_cell_sizes(length=False, area=True, volume=False)
     A = np.asarray(pd.cell_data["Area"])
     n = np.asarray(poly.compute_normals(cell_normals=True, point_normals=False, auto_orient_normals=False,
                                         consistent_normals=False, split_vertices=False).cell_data["Normals"])
     U = np.asarray(poly.cell_data["U"])
-    p = np.asarray(poly.cell_data["p"]) * rho
+    p = np.asarray(poly.cell_data["p"]) * (rho if p_ref is None else 1.0) - (p_ref or 0.0)
     q = float(np.sum(np.einsum("ij,ij->i", U, n) * A))
     return {"flow_m3s": q, "area_m2": float(A.sum()), "mean_pressure_Pa": float(np.sum(p * A) / max(A.sum(), 1e-300))}
 
@@ -454,6 +491,7 @@ def run_mesh(job: dict, progress=None):
 def write_solve_case(session, job_dir: Path) -> None:
     """Write the solver case (current physics settings) and copy the mesh of the study."""
     from opencae.cfd.openfoam import study as foam_study
+    from opencae.cfd.openfoam.case import wall_temperature_kind
     mesh = session.mesh
     src = session.data_dir / mesh.meta["case_rel"] / "constant" / "polyMesh"
     setup, issues = foam_study.build(session, job_dir)
@@ -466,12 +504,62 @@ def write_solve_case(session, job_dir: Path) -> None:
     names = {p.name for p in setup.patches}
     if names != set(mesh.meta.get("patch_names", {})):
         raise RuntimeError("the OpenFOAM mesh patches do not match the flow conditions - regenerate the mesh")
+    restart = getattr(session.project.analysis, "flow_restart", "") or ""
+    if restart and (session.data_dir / restart).is_dir():
+        start_from(job_dir / "0", session.data_dir / restart)
     (job_dir / "resolved_loads.json").write_text("{}")
     (job_dir / "foam_setup.json").write_text(json.dumps(
         {"rho": setup.rho, "nu": setup.nu, "model": setup.model, "ref_area": setup.ref_area,
+         "solver": setup.solver, "compressible": setup.compressible, "energy": setup.energy,
+         "p_ref": setup.p_ref, "T_inf": setup.T_inf, "inviscid": setup.inviscid,
+         "wall_temperature": wall_temperature_kind(setup),
          "ref_velocity": setup.ref_velocity, "scale": setup.scale,
          "patches": [{"name": p.name, "kind": p.kind, "faces": p.faces, "velocity": p.velocity,
                       "pressure": p.pressure} for p in setup.patches]}))
+
+
+_INTERNAL = re.compile(r"internalField\s.*?(?=\nboundaryField)", re.S)
+
+
+def start_from(zero: Path, src: Path) -> list:
+    """Start a solve from an earlier solution on the same mesh: the internal field of each field file in ``src`` is
+    put into the new ``0/`` file, whose boundary conditions are kept (they may have changed, e.g. the mapped wall
+    temperature of the next coupling pass). Returns the fields that were carried over."""
+    done = []
+    for f in sorted(Path(src).iterdir()):
+        new = Path(zero) / f.name
+        if not new.exists() or not f.is_file():
+            continue
+        old_txt, new_txt = f.read_text(errors="replace"), new.read_text()
+        m_old, m_new = _INTERNAL.search(old_txt), _INTERNAL.search(new_txt)
+        if not m_old or not m_new:
+            continue
+        new.write_text(new_txt[:m_new.start()] + m_old.group(0) + new_txt[m_new.end():])
+        done.append(f.name)
+    return done
+
+
+def save_restart(job_dir: Path, dst: Path) -> list:
+    """Copy the fields of the latest time of a finished solve into ``dst`` (for ``start_from``)."""
+    times = []
+    for d in Path(job_dir).iterdir():
+        try:
+            if d.is_dir() and float(d.name) > 0:
+                times.append((float(d.name), d))
+        except ValueError:
+            continue
+    if not times:
+        return []
+    latest = max(times)[1]
+    shutil.rmtree(dst, ignore_errors=True)
+    Path(dst).mkdir(parents=True, exist_ok=True)
+    out = []
+    for name in ("U", "p", "T", "k", "omega", "nuTilda", "nut", "alphat", "rho"):
+        f = latest / name
+        if f.is_file():
+            shutil.copy2(f, Path(dst) / name)
+            out.append(name)
+    return out
 
 
 def read_results(session, job_dir: Path):
@@ -487,10 +575,33 @@ def read_results(session, job_dir: Path):
     if g.n_points != mesh.n_nodes:
         raise ResultsError(f"OpenFOAM results have {g.n_points} points, the display mesh {mesh.n_nodes}: the mesh "
                            "changed - regenerate the mesh and solve again.")
+    comp = bool(meta.get("compressible"))
+    p_ref = float(meta.get("p_ref", 101325.0)) if comp else None
     vel = np.asarray(g.point_data["U"], float)
-    pres = np.asarray(g.point_data["p"], float) * rho  # kinematic -> Pa (gauge)
-    mut = np.asarray(g.point_data["nut"], float) * rho if "nut" in g.point_data else None
-    info = {"solver": f"OpenFOAM {session.solver_backend().version()} simpleFoam", "model": meta["model"]}
+    if comp:   # absolute pressure in Pa -> gauge (relative to the operating pressure)
+        pres = np.asarray(g.point_data["p"], float) - p_ref
+        dens = np.asarray(g.point_data["rho"], float) if "rho" in g.point_data else None
+    else:
+        pres = np.asarray(g.point_data["p"], float) * rho  # kinematic -> Pa (gauge)
+        dens = None
+    mut = np.asarray(g.point_data["nut"], float) * (dens if dens is not None else rho) \
+        if "nut" in g.point_data else None
+    temp = np.asarray(g.point_data["T"], float) - 273.15 if "T" in g.point_data else None
+    mach = np.asarray(g.point_data["Ma"], float) if "Ma" in g.point_data else None
+    solver = meta.get("solver", "simpleFoam")
+    info = {"solver": f"OpenFOAM {session.solver_backend().version()} {solver}", "model": meta["model"],
+            "flow_solver": "density-based" if solver == "rhoCentralFoam" else "pressure-based",
+            "inviscid": bool(meta.get("inviscid")), "energy": bool(meta.get("energy"))}
+    if comp:
+        info["operating_pressure_Pa"] = p_ref
+        info["inlet_temperature_C"] = float(meta.get("T_inf", 293.15)) - 273.15
+        info["wall_temperature"] = meta.get("wall_temperature", "adiabatic")
+    if res.get("heat"):
+        heat = {k: v for k, v in res["heat"].items() if not k.startswith("_")}
+        info["wall_heat_W"] = {k: v["total_W"] for k, v in heat.items()}
+        info["wall_heat_total_W"] = float(sum(v["total_W"] for v in heat.values()))
+        if "_change_last_10pct" in res["heat"]:
+            info["wall_heat_change_last_10pct"] = float(res["heat"]["_change_last_10pct"])
     lg = res["log"]
     info["iterations"] = lg["iterations"]
     info["converged"] = lg["converged"]
@@ -511,12 +622,27 @@ def read_results(session, job_dir: Path):
         info["y_plus"] = res["yplus"]
     markers = {}
     kinds = {p["name"]: p["kind"] for p in meta["patches"]}
+    wall = {"points": [], "q": [], "T": [], "area": [], "T_near": []}
+    near_tree = None
     for name, poly in (res.get("boundary") or {}).items():
+        if kinds.get(name) == "wall" and poly.n_cells and "wallHeatFlux" in poly.cell_data:
+            cen = np.asarray(poly.cell_centers().points, float)
+            if near_tree is None and "T" in g.cell_data:       # fluid cells next to the walls: their temperature
+                from scipy.spatial import cKDTree
+                near_tree = (cKDTree(np.asarray(g.cell_centers().points, float)), np.asarray(g.cell_data["T"], float))
+            wall["points"].append(cen / meta["scale"])
+            wall["q"].append(np.asarray(poly.cell_data["wallHeatFlux"], float))
+            wall["T"].append(np.asarray(poly.cell_data["T"], float) - 273.15)
+            if near_tree is not None:
+                wall["T_near"].append(near_tree[1][near_tree[0].query(cen)[1]] - 273.15)
+            wall["area"].append(np.asarray(poly.compute_cell_sizes(length=False, area=True,
+                                                                   volume=False).cell_data["Area"], float))
         if kinds.get(name) in ("inlet", "outlet") and poly.n_cells:
-            m = patch_flux(poly, rho)
+            m = patch_flux(poly, rho, p_ref)
             m["kind"] = {"inlet": "velocity_inlet", "outlet": "pressure_outlet"}[kinds[name]]
             m["source"] = name
-            m["mass_flow_kgs"] = rho * m["flow_m3s"]
+            m["mass_flow_kgs"] = (float(np.mean(poly.cell_data["rho"])) if comp and "rho" in poly.cell_data
+                                  else rho) * m["flow_m3s"]
             markers[name] = m
     info["markers"] = markers
     ins = [m for m in markers.values() if m["kind"] == "velocity_inlet"]
@@ -534,4 +660,9 @@ def read_results(session, job_dir: Path):
         info["nominal_inflow_m3s"] = sum(float(np.linalg.norm(p["velocity"])) * markers[p["name"]]["area_m2"]
                                          for p in meta["patches"] if p["kind"] == "inlet" and p["name"] in markers)
     info["mesh_cells"] = mesh.meta.get("cells")
-    return CFDResultSet(mesh, vel, pres, mut, rho, info)
+    if lg.get("physical_time_s") is not None:
+        info["physical_time_s"] = lg["physical_time_s"]
+    rs = CFDResultSet(mesh, vel, pres, mut, rho, info, temperature=temp, mach=mach, density_field=dens)
+    if wall["points"]:
+        rs.wall = {k: np.concatenate(v) for k, v in wall.items() if v}   # project units, W/m², °C, m², °C
+    return rs

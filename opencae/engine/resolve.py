@@ -19,7 +19,7 @@ from opencae.ui.commands import grammar as G
 ASSEMBLY_WORDS = set(G.ASSEMBLY_WORDS) | {"assembly", "all", "everything", "whole assembly", "all components",
                                           "all bodies", "the assembly"}
 SELECTION_WORDS = {"selection", "selected", "the selection", "it", "them"}
-ANALYSES = ("structural", "thermal", "modal", "fluid", "motion", "kinematics", "all")
+ANALYSES = ("structural", "thermal", "modal", "fluid", "coupled", "motion", "kinematics", "all")
 MATERIAL_ALIASES = {"aluminum": "aluminium", "alu": "aluminium", "al": "aluminium", "al6061": "aluminium 6061",
                     "6061": "aluminium 6061", "ti": "titanium", "ti64": "titanium", "ti6al4v": "titanium",
                     "carbon": "cfrp", "carbon fibre": "cfrp", "carbon fiber": "cfrp"}

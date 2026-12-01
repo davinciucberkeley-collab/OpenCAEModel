@@ -16,7 +16,9 @@ FIELD_KEYS = {"stress": (("structural",), "S_vm", "von Mises stress", "stress"),
               "displacement": (("structural",), "U_mag", "displacement", "displacement"),
               "strain": (("structural",), "E_eqv", "equivalent strain", "strain"),
               "principal": (("structural",), "S_p1", "max principal stress", "stress"),
-              "temperature": (("thermal",), "T", "temperature", "temperature"),
+              "temperature": (("thermal", "fluid"), "T", "temperature", "temperature"),
+              "mach": (("fluid",), "Mach", "Mach number", "mach"),
+              "density": (("fluid",), "rho", "density", "density"),
               "velocity": (("fluid",), "V_mag", "velocity", "velocity"),
               "pressure": (("fluid",), "P", "pressure", "pressure_si")}
 

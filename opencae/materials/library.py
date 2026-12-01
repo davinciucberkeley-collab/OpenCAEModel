@@ -134,3 +134,14 @@ FLUIDS = {
     "Water (20 °C)": (998.2, 1.002e-3),
     "Water (40 °C)": (992.2, 6.53e-4),
 }
+
+# Heat-transfer properties of the same fluids (SI), for flow with an energy equation: specific heat cp J/(kg K),
+# thermal conductivity k W/(m K), molar mass kg/kmol (gases: ideal gas; None = liquid, constant density) and the
+# temperature (°C) the values belong to. Typical handbook values at 1 atm (air: cp 1006, k 0.0257 at 20 °C;
+# water: IAPWS); verify for other conditions.
+FLUID_THERMAL = {
+    "Air (20 °C)": (1006.0, 0.0257, 28.96, 20.0),
+    "Air (ISA sea level, 15 °C)": (1005.0, 0.0253, 28.96, 15.0),
+    "Water (20 °C)": (4182.0, 0.598, None, 20.0),
+    "Water (40 °C)": (4179.0, 0.631, None, 40.0),
+}

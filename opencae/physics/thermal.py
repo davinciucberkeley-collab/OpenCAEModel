@@ -16,6 +16,12 @@ Supported (study items):
   to an enclosure at ambient temperature).
 * Load ``heat_generation``: ``magnitude`` W/m³ in the bodies given as ``body``
   targets (all study bodies when no target).
+* Load ``convection_field``: a film coefficient and a sink temperature that vary over the surface, mapped from a
+  point cloud (fluid-thermal coupling): params ``file`` (npz in the data folder with ``points`` in project units,
+  ``h`` W/(m²·K), ``T`` °C and optionally ``reach``, the distance each point applies to) and ``max_distance``
+  (project units); every boundary element face of the target
+  bodies (all study bodies when no target) whose centre is within ``max_distance`` of a point gets that point's
+  h and T (*FILM); faces farther away (contact faces between parts) stay adiabatic.
 
 Faces without a condition are adiabatic (insulated).
 """
@@ -37,7 +43,7 @@ from opencae.solver.calculix.deck import _fmt, _id_lines, section_blocks, write_
 
 STEFAN_BOLTZMANN = 5.670374419e-8  # W/(m^2 K^4)
 THERMAL_CONSTRAINTS = ("temperature",)
-THERMAL_LOADS = ("heat_flux", "heat_power", "convection", "radiation", "heat_generation")
+THERMAL_LOADS = ("heat_flux", "heat_power", "convection", "radiation", "heat_generation", "convection_field")
 ALL_FIXED = "T_ALL_FIXED"
 FACE_ONLY = ("heat_flux", "heat_power", "convection", "radiation")
 
@@ -152,6 +158,11 @@ def resolve_thermal(session, bodies_list, mesh) -> ThermalModel:
             tm.nodal_heat_W += w * q / us.length_from_si ** 3
             tm.heat_input_W += q * vol_si
             continue
+        if ld.kind == "convection_field":
+            n = _convection_field(session, ld, mesh, body_ids, tm, add)
+            if n:
+                has_exchange = True
+            continue
         tg = _targets(ld, ("face",), mesh, session.bodies, body_ids, add)
         if lookup is None and tg:
             lookup = boundary_face_lookup(mesh)
@@ -244,6 +255,47 @@ def resolve_thermal(session, bodies_list, mesh) -> ThermalModel:
             len({round(v, 12) for v in tm.fixed_T.values()}) <= 1 and not transient:
         add(WARNING, "no heat loads and a single prescribed temperature: the solution is uniform.")
     return tm
+
+
+def _convection_field(session, ld, mesh, body_ids, tm: ThermalModel, add) -> int:
+    """Map a point cloud of (h, T) onto the boundary element faces (see the module doc); returns the faces set."""
+    from scipy.spatial import cKDTree
+    us = session.units
+    prm = ld.params
+    f = Path(session.data_dir) / str(prm.get("file", ""))
+    if not prm.get("file") or not f.exists():
+        add(ERROR, f"the mapped convection file {prm.get('file')} is missing", ld.name)
+        return 0
+    z = np.load(f)
+    P, H, T = (np.asarray(z[k], float) for k in ("points", "h", "T"))
+    reach = np.asarray(z["reach"], float) if "reach" in z.files else None   # per point: how far it applies
+    if not len(P):
+        add(ERROR, "the mapped convection has no points", ld.name)
+        return 0
+    dmax = float(prm.get("max_distance", 0.0)) or np.inf
+    bodies = [r.body for r in ld.targets if r.kind == "body"] or list(body_ids)
+    slots = {mesh.slot(b) for b in bodies if b in body_ids}
+    lookup = boundary_face_lookup(mesh)
+    nc = 3 if mesh.shape == "tet" else 4
+    keys = [k for k, (e, _fn) in lookup.items() if int(mesh.element_body[e]) in slots]
+    if not keys:
+        add(ERROR, "no boundary faces to map the convection onto", ld.name)
+        return 0
+    corners = mesh.nodes[np.asarray(keys, dtype=np.int64)[:, :nc]]
+    cen = corners.mean(axis=1)
+    edge = np.linalg.norm(corners[:, 1] - corners[:, 0], axis=1)     # size of the element face itself
+    d, idx = cKDTree(P).query(cen)
+    n = 0
+    for k, di, j, ed in zip(keys, d, idx, edge):
+        if di > dmax or (reach is not None and di > reach[j] + 0.5 * ed):
+            continue
+        e, fn = lookup[k]
+        tm.films.append((e, fn, float(T[j]), max(float(H[j]), 1e-6) * us.film_from_si))
+        n += 1
+    if not n:
+        add(ERROR, f"no surface face is within {dmax:g} of the mapped convection points", ld.name)
+    tm.glyphs.append({"kind": "convection", "faces": []})
+    return n
 
 
 def write_thermal_deck(session, tm: ThermalModel) -> str:

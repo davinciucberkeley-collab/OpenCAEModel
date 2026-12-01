@@ -8,6 +8,8 @@ Nothing is faked: a solver that is missing or fails is said so, with the reason.
 """
 from __future__ import annotations
 
+import re
+
 import copy
 from dataclasses import dataclass, field
 from typing import Optional
@@ -63,8 +65,14 @@ def need_ccx(ctx) -> None:
                            chips=["doctor"])
 
 
+COUPLED_WORDS = ("coupled", "conjugate", "cht", "fluid-thermal", "thermal-fluid", "aerothermal",
+                 "fluid+thermal", "thermal+fluid")
+
+
 def analysis_word(text: str) -> str:
     w = text.strip().lower()
+    if w in COUPLED_WORDS:
+        return "coupled"
     if w in R.ANALYSES:
         return w
     a = G.analysis_of(w)
@@ -162,7 +170,7 @@ def _prepare_thermal(ctx, plan: Plan) -> None:
     if not heat and len(temps) < 2:
         plan.skip = "not run: no heat input given (a heat input is never assumed)"
         return
-    if temps or sink:
+    if temps or sink or getattr(ctx, "coupling", False):   # coupled run: the flow supplies the cooling
         return
     T = float(ctx.assume("ambient temperature", label, AMBIENT_C, "°C",
                          "no fixed temperature or cooling was given; the part sits in still air",
@@ -291,6 +299,10 @@ def study_numbers(ctx, study) -> dict:
     elif atype.startswith("cfd"):
         out.update(max_velocity_m_s=sm.get("max_velocity"), min_pressure_Pa=sm.get("min_pressure"),
                    max_pressure_Pa=sm.get("max_pressure"))
+        for k in ("min_fluid_temperature", "max_fluid_temperature", "max_mach", "wall_heat_total_W",
+                  "converged", "iterations", "physical_time_s", "mesh_cells"):
+            if sm.get(k) is not None:
+                out[k] = sm.get(k)
     else:
         vm = sm.get("max_von_mises_nodal")
         sf, sf_note = safety_factor(ctx, study, vm)
@@ -316,8 +328,17 @@ def numbers_text(n: dict) -> str:
         return (f"max temperature {n['max_temperature_C']:.5g} °C, min temperature "
                 f"{n['min_temperature_C']:.5g} °C")
     if a == "fluid":
-        return (f"max velocity {n['max_velocity_m_s']:.5g} m/s, pressure {n['min_pressure_Pa']:.5g} to "
-                f"{n['max_pressure_Pa']:.5g} Pa")
+        txt = (f"max velocity {n['max_velocity_m_s']:.5g} m/s, pressure {n['min_pressure_Pa']:.5g} to "
+               f"{n['max_pressure_Pa']:.5g} Pa (gauge)")
+        if n.get("max_mach") is not None:
+            txt += f", max Mach {n['max_mach']:.3g}"
+        if n.get("max_fluid_temperature") is not None:
+            txt += (f", fluid temperature {n['min_fluid_temperature']:.4g} to {n['max_fluid_temperature']:.4g} °C")
+        if n.get("wall_heat_total_W") is not None:
+            txt += f", heat from the walls into the fluid {n['wall_heat_total_W']:.4g} W"
+        if n.get("converged") is False and n.get("physical_time_s") is None:
+            txt += f" (residual target not reached in {n.get('iterations')} iterations)"
+        return txt
     vm, u, sf = n.get("max_von_mises"), n.get("max_displacement"), n.get("safety_factor")
     parts = []
     if vm is not None:
@@ -709,7 +730,9 @@ def _single_reply(ctx, plan: Plan) -> Reply:
 
 # ------------------------------------------------------------------------------------------------ fluid
 DOMAIN_PRESETS = {  # flow box sizes as multiples of the largest part dimension: upstream, downstream, lateral
-    "compact": (1.0, 2.0, 0.75), "standard": (3.0, 6.0, 2.0), "large": (5.0, 10.0, 3.0)}
+    "compact": (1.0, 2.0, 0.75), "medium": (1.5, 4.0, 1.25), "standard": (3.0, 6.0, 2.0),
+    "large": (5.0, 10.0, 3.0)}
+DEFAULT_DOMAIN = "medium"   # new flow studies: a box a few part lengths long, not the very large textbook box
 
 
 def domain_settings(opts: dict) -> dict:
@@ -719,7 +742,8 @@ def domain_settings(opts: dict) -> dict:
     if "domain" in opts:
         name = str(opts["domain"]).strip().lower()
         if name not in DOMAIN_PRESETS:
-            raise CommandError("domain= must be compact, standard or large (or give upstream=, downstream=, lateral=).")
+            raise CommandError("domain= must be compact, medium, standard or large (or give upstream=, downstream=, "
+                               "lateral=).")
         out.update(zip(("upstream", "downstream", "lateral"), DOMAIN_PRESETS[name]))
     for k, lo in (("upstream", 0.5), ("downstream", 1.0), ("lateral", 0.25)):
         if k in opts:
@@ -842,6 +866,8 @@ def _make_flow_study(ctx, targets: list, opts: dict, label: str):
         model = str(opts["model"]).lower()
         if model not in ("laminar", "sst", "sa"):
             raise CommandError("model must be laminar, sst or sa.")
+    elif _yes(opts.get("inviscid", "no")) or ("viscosity" in opts and _viscosity(opts["viscosity"]) is None):
+        model = "laminar"                 # Euler flow: no turbulence model
     else:
         dflt = "sst" if re > RE_TURBULENT else "laminar"
         model = str(ctx.assume("flow model", label, dflt, "",
@@ -849,7 +875,7 @@ def _make_flow_study(ctx, targets: list, opts: dict, label: str):
                                f"{'above' if re > RE_TURBULENT else 'below'} {RE_TURBULENT:.0e}",
                                [f"{ctx.line} model=laminar", f"{ctx.line} model=sst"], data=data))
     try:
-        dm = {"upstream": 3.0, "downstream": 6.0, "lateral": 2.0, "symmetry": ""}
+        dm = dict(zip(("upstream", "downstream", "lateral"), DOMAIN_PRESETS[DEFAULT_DOMAIN]), symmetry="")
         dm.update(domain_settings(opts))
         st = s.create_flow_domain(ids, axis, speed, upstream=dm["upstream"], downstream=dm["downstream"],
                                   lateral=dm["lateral"], name=ctx.study_name("fluid", targets),
@@ -865,6 +891,133 @@ def _make_flow_study(ctx, targets: list, opts: dict, label: str):
             ctx.ledger.update(a)
     return st, {"fluid": fluid, "speed_m_s": speed, "direction": axis, "model": model, "reynolds": re,
                 "length_m": L}
+
+
+FLOW_PHYSICS_OPTS = ("solver", "viscosity", "inviscid", "energy", "temperature", "pressure", "wall_temperature",
+                     "cp", "k", "time", "flow_iterations")
+_VISC_UNITS = {"pa.s": 1.0, "pas": 1.0, "pa*s": 1.0, "pa·s": 1.0, "ns/m2": 1.0, "mpa.s": 1e-3, "mpas": 1e-3,
+               "cp": 1e-3, "kg/ms": 1.0, "kg/m.s": 1.0}
+
+
+def _viscosity(text) -> Optional[float]:
+    """Dynamic viscosity in Pa s ("1.8e-5", "1.8e-5Pa.s", "1cP"); None = inviscid ("inviscid", "none", "0")."""
+    t = str(text).strip().lower().replace(" ", "")
+    if t in ("inviscid", "none", "no", "off", "euler", "0", "0.0"):
+        return None
+    m = re.match(r"^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(.*)$", t)
+    if not m or (m.group(2) and m.group(2) not in _VISC_UNITS):
+        raise CommandError(f"'{text}' is not a viscosity. Write it in Pa·s like 1.8e-5 or 1.8e-5Pa.s (or 1cP), "
+                           f"or viscosity=inviscid for frictionless (Euler) flow.")
+    v = float(m.group(1)) * _VISC_UNITS.get(m.group(2), 1.0)
+    if v <= 0:
+        return None
+    return v
+
+
+def _pressure_pa(text) -> float:
+    t = str(text).strip().lower().replace(" ", "")
+    for u, f in (("kpa", 1e3), ("mpa", 1e6), ("bar", 1e5), ("atm", 101325.0), ("pa", 1.0)):
+        if t.endswith(u):
+            return float(t[: -len(u)]) * f
+    return float(t)
+
+
+def _yes(v) -> bool:
+    return str(v).strip().lower() in ("yes", "true", "1", "on", "y")
+
+
+def apply_flow_physics(ctx, st, opts: dict) -> dict:
+    """Flow physics options of `run fluid` / `run coupled` written into the study settings; returns what was set.
+    solver=pressure|density, viscosity=<Pa s>|inviscid, inviscid=yes, energy=on|off, temperature=<inlet T>,
+    pressure=<operating pressure>, wall_temperature=<T>, cp=<J/kgK>, k=<W/mK>, time=<s> (density-based)."""
+    a = st.analysis
+    done = {}
+    if "solver" in opts:
+        w = str(opts["solver"]).strip().lower()
+        kind = {"pressure": "pressure", "pressure-based": "pressure", "pressure_based": "pressure",
+                "simple": "pressure", "incompressible": "pressure", "density": "density",
+                "density-based": "density", "density_based": "density", "central": "density",
+                "compressible": "density"}.get(w)
+        if kind is None:
+            raise CommandError("solver must be pressure (pressure-based, SIMPLE) or density (density-based, "
+                               "central-upwind, for compressible high-speed gas flow).")
+        a.flow_solver = kind
+        done["solver"] = kind
+    if "viscosity" in opts or "inviscid" in opts:
+        mu = _viscosity(opts["viscosity"]) if "viscosity" in opts else None
+        inv = (mu is None) if "viscosity" in opts else _yes(opts["inviscid"])
+        a.flow_inviscid = bool(inv)
+        if not inv and mu is not None:
+            a.fluid_viscosity = float(mu)
+            a.fluid_name = a.fluid_name.split(" (custom")[0] + f" (custom viscosity {mu:g} Pa·s)" \
+                if "(custom" not in a.fluid_name else a.fluid_name
+        if inv:
+            a.flow_model = "laminar"
+        done["viscosity"] = "inviscid (Euler)" if inv else f"{a.fluid_viscosity:g} Pa·s"
+    if "energy" in opts:
+        a.flow_energy = _yes(opts["energy"])
+        done["energy"] = a.flow_energy
+    if "temperature" in opts:
+        a.fluid_temperature = float(ctx.quantity(opts["temperature"], "temperature", "C"))
+        a.flow_energy = True
+        done["inlet_temperature_C"] = a.fluid_temperature
+    if "pressure" in opts:
+        try:
+            a.fluid_pressure = _pressure_pa(opts["pressure"])
+        except ValueError:
+            raise CommandError(f"'{opts['pressure']}' is not a pressure. Write it like 101325Pa, 101.3kPa or 1bar.")
+        done["operating_pressure_Pa"] = a.fluid_pressure
+    if "wall_temperature" in opts:
+        w = str(opts["wall_temperature"]).strip().lower()
+        a.wall_temperature = None if w in ("adiabatic", "none", "off") else \
+            float(ctx.quantity(opts["wall_temperature"], "temperature", "C"))
+        if a.wall_temperature is not None:
+            a.flow_energy = True
+        a.wall_temperature_file = ""
+        done["wall_temperature"] = "adiabatic" if a.wall_temperature is None else f"{a.wall_temperature:g} °C"
+    for key, attr, unit in (("cp", "fluid_cp", "J/(kg K)"), ("k", "fluid_conductivity", "W/(m K)")):
+        if key in opts:
+            try:
+                v = float(re.match(r"^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)", str(opts[key])).group(1))
+            except (AttributeError, ValueError):
+                raise CommandError(f"{key}={opts[key]} is not a number ({unit}).")
+            setattr(a, attr, v)
+            done[key] = v
+    if "time" in opts:
+        a.flow_time = float(ctx.quantity(opts["time"], "time", "s"))
+        done["time_s"] = a.flow_time
+    if "flow_iterations" in opts:
+        try:
+            a.cfd_iterations = max(10, int(float(opts["flow_iterations"])))
+        except ValueError:
+            raise CommandError("flow_iterations= is a number of solver iterations, e.g. 1000.")
+        done["flow_iterations"] = a.cfd_iterations
+    if a.flow_solver == "density":
+        a.flow_energy = True
+    return done
+
+
+def apply_wall_size(ctx, st, opts: dict) -> None:
+    """wall_size=<length>: the flow cell size at the part surfaces (snappyHexMesh refinement level from the box
+    cells); wall_size=auto goes back to the automatic size from the part thickness."""
+    if "wall_size" not in opts:
+        return
+    w = str(opts["wall_size"]).strip().lower()
+    st.mesh_settings.size_min = 0.0 if w in ("auto", "0", "default") else \
+        float(ctx.quantity(opts["wall_size"], "length", ctx.units.length))
+
+
+def flow_physics_text(a) -> str:
+    from opencae.cfd.openfoam.study import flow_physics
+    phys, _ = flow_physics(a)
+    kind = "density-based (rhoCentralFoam)" if phys["solver"] == "rhoCentralFoam" else \
+        f"pressure-based ({phys['solver']})"
+    parts = [kind, "inviscid (Euler)" if phys["inviscid"] else f"viscous, mu {a.fluid_viscosity:g} Pa·s"]
+    if phys["solver"] != "simpleFoam":
+        parts.append(f"energy on, inlet {a.fluid_temperature:g} °C, {a.fluid_pressure:g} Pa")
+        parts.append("walls " + ("mapped from the solid" if a.wall_temperature_file else
+                                 (f"at {a.wall_temperature:g} °C" if a.wall_temperature is not None else "adiabatic")))
+    return ", ".join(parts)
 
 
 def run_fluid(ctx, targets: list, opts: dict) -> Reply:
@@ -891,6 +1044,10 @@ def run_fluid(ctx, targets: list, opts: dict) -> Reply:
         setup = {"fluid": st.analysis.fluid_name, "model": st.analysis.flow_model,
                  "speed_m_s": inlet.params.get("magnitude") if inlet is not None else None}
     s.set_active_study(st.id)
+    phys_set = apply_flow_physics(ctx, st, opts)
+    if phys_set:
+        setup["physics"] = phys_set
+    setup["flow"] = flow_physics_text(st.analysis)
     live = ctx.conditional(st)
     note_conditional(st, live)
     ids_txt = [a.id for a in live]
@@ -928,6 +1085,7 @@ def run_fluid(ctx, targets: list, opts: dict) -> Reply:
     if "mesh" in opts:                 # background cell size of the flow box (walls are refined from it)
         from opencae.engine.cmd_mesh import apply_mesh
         apply_mesh(ctx, st, opts["mesh"])
+    apply_wall_size(ctx, st, opts)
     ad = adapt_settings(ctx, opts)
 
     def work(job):
@@ -946,7 +1104,7 @@ def run_fluid(ctx, targets: list, opts: dict) -> Reply:
         live2 = ctx.conditional(st)
         note_conditional(st, live2)
         n = study_numbers(ctx, st)
-        txt = f"{st.name} solved with {n.get('solver')}: {numbers_text(n)}."
+        txt = f"{st.name} solved with {n.get('solver')} ({setup['flow']}): {numbers_text(n)}."
         dfeat = next((f for f in ctx.project.geometry.features
                       if f.kind == "enclosure" and f.id in st.analysis_body_ids()), None)
         if dfeat is not None:
@@ -960,6 +1118,257 @@ def run_fluid(ctx, targets: list, opts: dict) -> Reply:
                      table=t, data={**data, **n, **({"adapt": plan.result["adapt"]} if t is not None else {})})
 
     return ctx.run(f"fluid on {label}", work, finish, kind="fluid", study=st.name)
+
+
+# ------------------------------------------------------------------------------------- coupled fluid-thermal
+COUPLED_ITERATIONS = 4
+COUPLED_TOL_K = 0.5
+FLOW_SETTLED = 0.02             # wall heat flow change over the last 10 % of a flow solve that counts as settled
+FLOW_MAX_EXTRA = 3               # at most this many continuations of one pass's flow
+COUPLED_START_DT = 10.0          # first wall temperature = inlet + 10 K (only used to measure the film coefficient)
+H_MIN = 0.1                      # W/(m² K): faces where the flow measures no usable coefficient
+
+
+def _solid_surface_T(mesh, rs) -> tuple:
+    """(points, T °C) of the boundary nodes of a solved thermal study (corner nodes)."""
+    from opencae.boundary_conditions.resolve import boundary_face_lookup
+    nc = 3 if mesh.shape == "tet" else 4
+    keys = np.asarray(list(boundary_face_lookup(mesh).keys()), dtype=np.int64)[:, :nc]
+    nodes = np.unique(keys)
+    T = np.asarray(rs.quantity("T"), float)
+    return np.asarray(mesh.nodes[nodes], float), T[nodes]
+
+
+def run_coupled(ctx, targets: list, opts: dict) -> Reply:
+    """Conjugate heat transfer between the solid parts and the flow around them, solved by partitioned coupling
+    (Dirichlet–Robin): the flow is solved with the energy equation and the walls at the solids' surface temperature;
+    the wall heat flux q it computes gives a local film coefficient h = q / (T_wall - T_near) on every wall face
+    (T_near: the fluid temperature in the cell next to the wall); the solids are solved with that convection (sink
+    temperature = T_near, face by face), which gives new surface
+    temperatures for the flow. Repeated until the surface temperature changes less than tol between passes.
+    The heat inputs of the parts are the ones given with heat / temperature; a heat input is never assumed."""
+    from scipy.spatial import cKDTree
+    from opencae.project.model import Load
+    s = ctx.session
+    label = targets[0].name if len(targets) == 1 else "the assembly"
+    n_it = int(opts.get("iterations", COUPLED_ITERATIONS))
+    tol_given = "tol" in opts
+    tol = float(ctx.quantity(opts["tol"], "temperature", "C")) if tol_given and \
+        str(opts["tol"]).lower().endswith(("c", "k")) else float(opts.get("tol", COUPLED_TOL_K))
+
+    def tol_of(tmax: float) -> float:
+        """Surface temperature change that counts as converged: tol= as given, else 0.5 °C or 1 % of the
+        temperature rise of the hottest part, whichever is larger."""
+        if tol_given:
+            return tol
+        return max(tol, 0.01 * max(tmax - float(st_f.analysis.fluid_temperature), 0.0))
+    relax = float(opts.get("relax", 1.0))
+    if n_it < 1 or not 0 < relax <= 1:
+        raise CommandError("iterations must be 1 or more and relax between 0 and 1.")
+    # --- the solid side: the thermal studies of the parts (bonded groups conduct heat to each other)
+    ctx.coupling = True
+    th_opts = {"mesh": opts["solid_mesh"]} if "solid_mesh" in opts else {}   # mesh= is the flow box's
+    plans = [p for p in plan_ccx(ctx, "thermal", targets, th_opts) if not p.skip]
+    ctx.coupling = False
+    if not plans:
+        raise CommandError(f"None of {label} has a heat input. Give one first, e.g. heat {targets[0].name} 500W.")
+    own_conv = [p.study.name for p in plans
+                if any(x.kind in ("convection", "radiation") and not x.suppressed for x in p.study.loads)]
+    solved_ids = {b for p in plans for b in p.study.analysis_body_ids()}
+    passive = [t for t in targets if t.id not in solved_ids]   # no heat input and not bonded to a heated part:
+    passive_pts = []                                          # their surface stays at the inlet temperature
+    if passive:
+        from opencae.geometry.occ_kernel import tessellate
+        for t in passive:
+            b = ctx.body(t)
+            passive_pts.append(np.asarray(tessellate(b.shape, max(float(b.size) * 0.01, 1e-6) * 1e3).points, float))
+    # --- the fluid side: the flow study around the same parts, with the energy equation
+    fopts = dict(opts)
+    for k in ("iterations", "tol", "relax", "solid_mesh", "restart_iterations"):
+        fopts.pop(k, None)
+    if _yes(fopts.get("inviscid", "no")) or str(fopts.get("viscosity", "")).lower() in ("inviscid", "none", "0"):
+        raise CommandError("An inviscid flow conducts no heat, so it cannot cool the parts. Use a viscous flow "
+                           "(leave viscosity out, or give its value).")
+    st_f, feat = _flow_study_for(ctx, [t.id for t in targets])
+    setup: dict = {}
+    if st_f is None:
+        ctx.save_point("flow domain")
+        st_f, setup = _make_flow_study(ctx, targets, fopts, label)
+    else:
+        want = domain_settings(fopts)
+        if want and any(feat.params.get(k) != v for k, v in want.items()):
+            st_f = rebuild_flow_domain(ctx, st_f, domain=want)
+        inlet = next((x for x in st_f.loads if x.kind == "velocity_inlet"), None)
+        if "speed" in fopts and inlet is not None:
+            inlet.params["magnitude"] = ctx.quantity(fopts["speed"], "velocity", "m/s")
+    phys = apply_flow_physics(ctx, st_f, fopts)
+    a = st_f.analysis
+    a.flow_energy = True
+    a.flow_inviscid = False
+    T_in = float(a.fluid_temperature)
+    a.wall_temperature, a.wall_temperature_file = T_in + COUPLED_START_DT, ""
+    if "mesh" in fopts:
+        from opencae.engine.cmd_mesh import apply_mesh
+        apply_mesh(ctx, st_f, fopts["mesh"])
+    apply_wall_size(ctx, st_f, fopts)
+    fplan = Plan("fluid", targets, st_f)
+    data = {"fluid_study": st_f.name, "thermal_studies": [p.study.name for p in plans], "physics": phys,
+            "passive_parts": [t.name for t in passive],
+            "iterations_max": n_it, "tol_K": tol}
+    folder = s.data_dir / "coupling"
+    hist: list = []
+    omegas: list = []
+
+    def solve(plan, job, what):
+        plan.result.clear()
+        solve_plan(ctx, plan, job, force=True)
+        if not plan.result.get("ok"):
+            raise RuntimeError(f"{what} ({plan.study.name}) was not solved: {plan.result.get('error')}")
+
+    it_full = int(a.cfd_iterations)
+    it_restart = int(opts.get("restart_iterations", max(300, it_full // 3)))
+
+    def work(job):
+        try:
+            return _passes(job)
+        finally:
+            a.cfd_iterations, a.flow_restart = it_full, ""
+
+    def _passes(job):
+        from opencae.cfd.openfoam.backend import save_restart
+        folder.mkdir(parents=True, exist_ok=True)
+        h_prev = None
+        r_prev, omega = None, relax
+        a.flow_restart = ""
+        for it in range(1, n_it + 1):
+            if job.cancelled:
+                raise RuntimeError("stopped")
+            rdir = folder / f"{st_f.id}_restart"
+            extra = 0
+            while True:
+                job.say(f"Coupling pass {it}: flow…" + (f" (continued {extra})" if extra else ""))
+                solve(fplan, job, "the flow")
+                rs_f = s.results
+                jd = s.data_dir / (s.project.results.directory or "")
+                saved = bool(s.project.results.directory and jd.is_dir() and save_restart(jd, rdir))
+                if saved:
+                    a.flow_restart = str(rdir.relative_to(s.data_dir))     # later solves start from this flow
+                    a.cfd_iterations = it_restart
+                drift = float((rs_f.flow_info or {}).get("wall_heat_change_last_10pct", 0.0))
+                # the wall heat flux must have settled before it is used: else continue the same flow
+                if drift <= FLOW_SETTLED or not saved or extra >= FLOW_MAX_EXTRA or job.cancelled:
+                    break
+                extra += 1
+            wall = getattr(rs_f, "wall", None)
+            if not wall or not len(wall.get("points", [])):
+                raise RuntimeError("the flow wrote no wall heat flux (energy equation off?)")
+            P, q, Tw, A = (np.asarray(wall[k], float) for k in ("points", "q", "T", "area"))
+            dT = Tw - T_in                       # film coefficient referred to the inlet temperature
+            h = np.where(np.abs(dT) > 0.05, q / np.where(np.abs(dT) > 0.05, dT, 1.0), np.nan)
+            if h_prev is not None:
+                h = np.where(np.isfinite(h), h, h_prev)
+            med = float(np.nanmedian(h)) if np.isfinite(h).any() else H_MIN
+            h = np.where(np.isfinite(h), h, med)
+            n_neg = int((h < H_MIN).sum())
+            h = np.maximum(h, H_MIN)
+            h_prev = h
+            spacing = float(np.median(cKDTree(P).query(P, k=2)[0][:, 1])) if len(P) > 2 else 1.0
+            fh = folder / f"{st_f.id}_film.npz"
+            # a wall face of the flow cools the part faces within about its own size (not the contact faces
+            # between parts, which the flow does not touch); A is in m², P in project units
+            reach = 0.75 * np.sqrt(A) / s.units.length_from_si + 0.5 * spacing
+            np.savez_compressed(fh, points=P, h=h, T=np.full(len(P), T_in), reach=reach)
+            job.say(f"Coupling pass {it}: parts…")
+            Ps, Ts, qin, tmax = [], [], 0.0, -np.inf
+            for pl in plans:
+                st = pl.study
+                st.loads = [x for x in st.loads if x.kind != "convection_field"]
+                st.loads.append(Load("convection_field", [], {"file": str(fh.relative_to(s.data_dir)),
+                                                              "max_distance": 4.0 * spacing},
+                                     name="Flow coupling (film from the flow)"))
+                solve(pl, job, "the parts")
+                pts, T = _solid_surface_T(s.mesh, s.results)
+                Ps.append(pts)
+                Ts.append(T)
+                sm = st.results.summary or {}
+                qin += float(sm.get("heat_input_W") or 0.0)
+                tmax = max(tmax, float(sm.get("max_temperature", np.max(T))))
+            n_active = sum(len(x) for x in Ps)
+            for pp in passive_pts:
+                Ps.append(pp)
+                Ts.append(np.full(len(pp), T_in))
+            Ps, Ts = np.concatenate(Ps), np.concatenate(Ts)
+            near = cKDTree(Ps).query(P)[1]
+            T_new = Ts[near]
+            on_heated = near < n_active                 # wall faces of the parts that were solved
+            q_flow = float(np.sum((q * A)[on_heated]))  # heat leaving the solved parts through the flow
+            r = T_new - Tw                                   # the parts' answer vs the wall temperature the flow used
+            change = float(np.max(np.abs(r)))
+            change99 = float(np.percentile(np.abs(r), 99))
+            hist.append([it, round(float(np.median(h)), 4), round(float(np.max(h)), 4), round(q_flow, 5),
+                         round(qin, 5), round(tmax, 4), round(change, 4), n_neg, round(100 * drift, 3), extra,
+                         round(change99, 4)])
+            # next wall temperature: Aitken-accelerated relaxation of the fixed-point iteration Tw -> parts' answer
+            if r_prev is not None and len(r_prev) == len(r):
+                dr = r - r_prev
+                den = float(np.dot(dr, dr))
+                omega = -omega * float(np.dot(r_prev, dr)) / den if den > 0 else omega
+                omega = float(np.clip(omega, 0.1, 1.5))
+            else:
+                omega = relax
+            r_prev = r
+            omegas.append(round(omega, 3))
+            fw = folder / f"{st_f.id}_wallT.npz"
+            np.savez_compressed(fw, points=P, T=Tw + omega * r)
+            a.wall_temperature = None
+            a.wall_temperature_file = str(fw.relative_to(s.data_dir))
+            if it > 1 and change99 < tol_of(tmax) and abs(q_flow - qin) < 0.05 * max(abs(qin), 1e-30):
+                return True
+        return True
+
+    def finish(job):
+        rows = [[r[0], r[1], r[2], r[3], r[4], r[5], r[10], r[6], f"{r[8]:g} %" + (f" ({r[9]} more)" if r[9] else "")]
+                for r in hist]
+        t = Table(["pass", "median h W/m²K", "max h W/m²K", "heat from the parts into the flow W", "heat input W",
+                   "max part temperature °C", "surface T change °C (99 % of faces)", "surface T change °C (max)",
+                   "flow heat still changing"], rows, "Coupled fluid–thermal passes")
+        if job.status != "done" or not hist:
+            return Reply(f"The coupled run on {label} stopped: {job.error or 'no pass completed'}.", "err",
+                         table=t if rows else None, data={**data, "history": hist})
+        last = hist[-1]
+        balance = abs(last[3] - last[4]) / max(abs(last[4]), 1e-30)
+        tl = tol_of(last[5])
+        conv = len(hist) > 1 and last[10] < tl and balance < 0.05 and last[8] <= 100 * FLOW_SETTLED
+        txt = (f"Coupled fluid–thermal on {label}: {len(hist)} pass(es), "
+               f"{'converged' if conv else 'NOT converged'} (surface temperature change {last[10]:.3g} °C on 99 % "
+               f"of the faces, {last[6]:.3g} °C at most; target {tl:.3g} °C; heat balance "
+               f"{100 * (last[3] - last[4]) / max(abs(last[4]), 1e-30):+.1f} %). Max part temperature {last[5]:.4g} °C; heat into the flow {last[3]:.4g} W "
+               f"for {last[4]:.4g} W of heat input; median film coefficient {last[1]:.4g} W/m²K "
+               f"({flow_physics_text(st_f.analysis)}).")
+        if balance >= 0.05:
+            txt += (f" The heat leaving through the flow differs from the heat input by {100 * balance:.0f} %: the "
+                    f"passes have not settled yet.")
+        if last[8] > 100 * FLOW_SETTLED:
+            txt += (f" The flow's wall heat flow was still changing by {last[8]:.2g} % at the end of the last flow "
+                    f"solve: give more flow iterations (flow_iterations=, restart_iterations=).")
+        if last[7]:
+            txt += (f" On {last[7]} wall faces the flow gave no usable coefficient (air next to the wall at the "
+                    f"wall temperature, or heat flowing into the part); they get {H_MIN:g} W/m²K.")
+        if own_conv:
+            txt += (f" {', '.join(own_conv)} also {'has' if len(own_conv) == 1 else 'have'} convection/radiation "
+                    f"given by hand; it acts on top of the cooling by the flow (remove it if it was meant for the "
+                    f"same surfaces).")
+        if passive:
+            txt += (f" {', '.join(t.name for t in passive)} {'has' if len(passive) == 1 else 'have'} no heat input "
+                    f"and no bond to a heated part, so {'its' if len(passive) == 1 else 'their'} surface is kept "
+                    f"at the inlet temperature (bond the parts to let heat flow into them: bond assembly).")
+        if not conv:
+            txt += f" Run it again with more passes (iterations={len(hist) + 2}) to converge."
+        return Reply(txt, "ok" if conv else "warn", table=t,
+                     chips=["show temperature", "show velocity", "show temperature on " + plans[0].study.name],
+                     data={**data, "history": hist, "converged": conv})
+
+    return ctx.run(f"coupled fluid–thermal on {label}", work, finish, kind="coupled", study=st_f.name)
 
 
 @setter("inlet speed")
@@ -1117,25 +1526,51 @@ def _motion_extras(ctx, st, res) -> dict:
 # ------------------------------------------------------------------------------------------------ commands
 @command("run", ["run {analysis} [on {target}] [with motion loads] [at {time}]", "run {analysis} for {target}",
                  "run {analysis} around {target}", "analyse {target}", "analyze {target}"],
-         "Run an analysis on a component or on the whole assembly: structural, thermal, modal, fluid, motion, "
-         "kinematics or all. Missing inputs are assumed and listed (a load is never assumed).",
+         "Run an analysis on a component or on the whole assembly: structural, thermal, modal, fluid, coupled "
+         "(fluid + thermal: the flow cools the heated parts), motion, kinematics or all. Missing inputs are assumed "
+         "and listed (a load is never assumed).",
          ["run structural on left finger", "run structural on assembly", "run modal on palm modes=6",
           "run thermal on palm", "run fluid on assembly speed=5m/s dir=+x", "run thermal on assembly adapt=3 tol=2%",
+          "run fluid on assembly speed=250m/s dir=+x solver=density viscosity=inviscid",
+          "run fluid on assembly speed=20m/s dir=+x temperature=25C wall_temperature=80C",
+          "run coupled on assembly speed=20m/s dir=+x temperature=25C iterations=4",
           "run motion", "run all on left finger"],
          "Run", heavy=True,
          options={"mesh": "coarse, medium, fine or a size for this run", "modes": "modal: number of modes",
                   "support": "modal: free = analyse unconstrained", "speed": "fluid: inlet speed, e.g. 5m/s",
                   "dir": "fluid: flow direction +x … -z", "fluid": "fluid: air or water",
                   "model": "fluid: laminar, sst or sa", "force": "yes = solve again even when up to date",
-                  "domain": "fluid: flow box size compact (1x up, 2x down, 0.75x sides), standard (3/6/2) or large (5/10/3)",
+                  "domain": "fluid: flow box size compact (1x up, 2x down, 0.75x sides), medium (1.5/4/1.25, the "
+                            "default), standard (3/6/2) or large (5/10/3)",
                   "upstream": "fluid: box length before the parts, times the largest part dimension",
                   "downstream": "fluid: box length behind the parts, times the largest part dimension",
                   "lateral": "fluid: box clearance to the sides, times the largest part dimension",
                   "symmetry": "fluid: put this side of the box on the parts' symmetry plane (+y, -z, ...)",
                   "adapt": "adaptive meshing: up to this many refinement passes (e.g. 3), until the result settles",
-                  "tol": "adapt: change between passes that counts as settled (default 2%)",
+                  "tol": "adapt: change between passes that counts as settled (default 2%); coupled: surface "
+                         "temperature change in °C (default 0.5 °C or 1 % of the hottest part's rise)",
                   "ratio": "adapt: element size factor per pass (default 0.7)",
-                  "max_elements": "adapt: stop refining above this many elements/cells (default 400000)"},
+                  "max_elements": "adapt: stop refining above this many elements/cells (default 400000)",
+                  "solver": "fluid: pressure (pressure-based SIMPLE, default) or density (density-based, "
+                            "compressible gas, for high-speed flow)",
+                  "viscosity": "fluid: dynamic viscosity in Pa·s (e.g. 1.8e-5) or inviscid (Euler flow, slip walls)",
+                  "inviscid": "fluid: yes = frictionless (Euler) flow",
+                  "energy": "fluid: on = solve the energy equation (temperature, wall heat flux)",
+                  "temperature": "fluid: inlet / free-stream temperature (turns the energy equation on)",
+                  "pressure": "fluid: operating (absolute) pressure, default 101325Pa",
+                  "wall_temperature": "fluid: temperature of the part surfaces, or adiabatic",
+                  "cp": "fluid: specific heat J/(kg K) (default from the fluid table)",
+                  "k": "fluid: thermal conductivity W/(m K) (default from the fluid table)",
+                  "time": "fluid, density-based: physical time to march, s (default 3 flow-throughs)",
+                  "flow_iterations": "fluid: maximum solver iterations (pressure-based, default 2000)",
+                  "wall_size": "fluid: cell size at the part surfaces (e.g. 5mm), or auto (from the part thickness)",
+                  "iterations": "coupled: maximum fluid-thermal passes (default 4)",
+                  "relax": "coupled: relaxation of the wall temperature in the second pass, 0-1 (default 1; later "
+                           "passes adapt it, Aitken)",
+                  "solid_mesh": "coupled: element size of the parts (default: what assign mesh set on them); "
+                                "mesh= sets the flow box",
+                  "restart_iterations": "coupled: flow iterations of the passes after the first, which start from "
+                                        "the previous flow (default a third of the first, at least 300)"},
          slots={"analysis": "analysis", "target": "component"})
 def cmd_run(ctx, args, opts):
     analysis = analysis_word(args["analysis"]) if "analysis" in args else "all"
@@ -1156,6 +1591,8 @@ def cmd_run(ctx, args, opts):
     whole = len(targets) > 1
     if analysis == "fluid":
         return run_fluid(ctx, targets, opts)
+    if analysis == "coupled":
+        return run_coupled(ctx, targets, opts)
     if analysis in CCX_ANALYSES:
         return run_ccx(ctx, analysis, targets, opts, per_component=True)
     # all = structural + modal (+ motion when the assembly has joints); everything is set up before anything is solved
