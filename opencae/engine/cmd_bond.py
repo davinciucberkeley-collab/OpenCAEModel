@@ -52,16 +52,73 @@ def _volume(shape) -> float:
     return abs(g.Mass())
 
 
+def _boxes(shapes) -> np.ndarray:
+    """(n, 6) axis-aligned boxes [xmin, ymin, zmin, xmax, ymax, zmax] of shapes."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+    out = np.empty((len(shapes), 6))
+    for k, sh in enumerate(shapes):
+        b = Bnd_Box()
+        BRepBndLib.Add_s(sh, b)
+        if b.IsVoid():
+            out[k] = (np.inf, np.inf, np.inf, -np.inf, -np.inf, -np.inf)
+            continue
+        lo, hi = b.CornerMin(), b.CornerMax()
+        out[k] = (lo.X(), lo.Y(), lo.Z(), hi.X(), hi.Y(), hi.Z())
+    return out
+
+
+_FACE_CACHE: dict = {}
+
+
+def _faces_and_boxes(body):
+    key = (id(body.shape), len(body.faces))
+    hit = _FACE_CACHE.get(key)
+    if hit is None or hit[0] is not body.shape:
+        fs = _face_shapes(body)
+        hit = (body.shape, fs, _boxes(fs))
+        if len(_FACE_CACHE) > 256:
+            _FACE_CACHE.clear()
+        _FACE_CACHE[key] = hit
+    return hit[1], hit[2]
+
+
+def _near(fa, boxa, fb, boxb, gap: float, tol: float) -> list:
+    """[(i, distance)] for the faces of A within gap of B. Boxes first (a face whose box, grown by the gap, meets no
+    box of B is far); the exact distance is taken only to the faces of B whose boxes are near."""
+    out = []
+    g = gap + tol
+    for i, f in enumerate(fa):
+        a = boxa[i]
+        m = np.all(boxb[:, :3] <= a[3:] + g, axis=1) & np.all(boxb[:, 3:] >= a[:3] - g, axis=1)
+        idx = np.nonzero(m)[0]
+        if not len(idx):
+            continue
+        best = math.inf
+        for j in idx:
+            best = min(best, _dist(f, fb[j]))
+            if best <= tol:
+                break
+        if best <= g:
+            out.append((i, best))
+    return out
+
+
 def facing_faces(ba, bb, gap: float) -> tuple:
     """(gap between the parts, faces of a within gap of b, faces of b within gap of a, {face: distance})."""
-    d = _dist(ba.shape, bb.shape)
-    if d > gap:
-        return d, [], [], {}
     tol = 1e-6 * max(1.0, gap)
-    fa = [(i, _dist(f, bb.shape)) for i, f in enumerate(_face_shapes(ba))]
-    fb = [(i, _dist(f, ba.shape)) for i, f in enumerate(_face_shapes(bb))]
-    near_a = [(i, x) for i, x in fa if x <= gap + tol]
-    near_b = [(i, x) for i, x in fb if x <= gap + tol]
+    A, B = _boxes([ba.shape])[0], _boxes([bb.shape])[0]
+    if np.any(A[:3] > B[3:] + gap + tol) or np.any(B[:3] > A[3:] + gap + tol):
+        return float(max(np.max(A[:3] - B[3:]), np.max(B[:3] - A[3:]))), [], [], {}   # boxes apart: a lower bound
+    fa_s, boxa = _faces_and_boxes(ba)
+    fb_s, boxb = _faces_and_boxes(bb)
+    near_a = _near(fa_s, boxa, fb_s, boxb, gap, tol)
+    if not near_a:
+        return _dist(ba.shape, bb.shape), [], [], {}
+    near_b = _near(fb_s, boxb, fa_s, boxa, gap, tol)
+    if not near_b:
+        return _dist(ba.shape, bb.shape), [], [], {}
+    d = min(x for _, x in near_a + near_b)
     dist = {("a", i): x for i, x in near_a}
     dist.update({("b", i): x for i, x in near_b})
     return d, [i for i, _ in near_a], [i for i, _ in near_b], dist
@@ -167,7 +224,7 @@ def cmd_bond(ctx, args, opts):
         d, fa, fb, dist = facing_faces(bodies[ta.id], bodies[tb.id], gap)
         if not fa or not fb:
             if len(pairs_t) == 1:
-                far.append((ta.name, tb.name, d))
+                far.append((ta.name, tb.name, _dist(bodies[ta.id].shape, bodies[tb.id].shape)))
             continue
         # master = the smaller part (a pin): its faces may serve several bonds, a slave face only one
         if vol[ta.id] <= vol[tb.id]:

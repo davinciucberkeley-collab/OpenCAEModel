@@ -320,7 +320,8 @@ def doctor_report() -> dict:
                 "note": "" if ccx else "CalculiX not found: structure analysis will report an error naming ccx"}
     try:
         from opencae.cfd.openfoam.install import find_openfoam
-        inst = find_openfoam()
+        from opencae.utilities.settings import get_setting
+        inst = find_openfoam(get_setting("openfoam_env") or "", get_setting("openfoam_wsl_distro") or "")
     except Exception:
         inst = None
     d["openfoam"] = {"available": bool(inst), "path": getattr(inst, "path", "") if inst else "",

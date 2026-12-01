@@ -133,3 +133,25 @@ def test_conditions_on_bonded_parts_go_to_the_bonded_study(eng, tmp_path):
     r = eng.execute("run structural on assembly mesh=coarse")
     assert r.ok and "Moved into" in r.text, r.text
     assert any(c.kind == "fixed" for c in sb.constraints) and not own.constraints
+
+
+@pytest.mark.solver
+def test_bond_ties_only_where_the_faces_meet(eng, tmp_path):
+    """A short clamp on a long beam: the beam's face runs the whole length in the plane of the clamp face, so a
+    tie over the whole face would glue the free span too. Only the overlap may be tied (a cantilever results)."""
+    if not eng.session.backend.executable():
+        pytest.skip("CalculiX not installed")
+    step = _write_step(tmp_path / "clamp.step", {"Clamp": _box(0, 0, 10.1, 20, 10, 10),     # 0.1 mm gap above
+                                                "Beam": _box(0, 0, 0, 200, 10, 10)})
+    assert eng.execute(f'import "{step}"').ok
+    assert eng.execute("define material Al E=70GPa nu=0.33 rho=2700 yield=200MPa").ok
+    assert eng.execute("assign material Al to assembly").ok
+    assert eng.execute("fix Clamp face +z").ok
+    assert eng.execute("bond assembly gap=0.3mm").ok
+    assert eng.execute("load Beam face +x force=10N dir=-z").ok
+    r = eng.execute("run structural on assembly mesh=3mm")
+    assert r.ok, r.text
+    parts = {row[0]: row for row in eng.execute("stress by part").table.rows}
+    E, I, L = 70e3, 10 * 10 ** 3 / 12, 180.0
+    beam_formula = 10 * L ** 3 / (3 * E * I)                                     # 0.33 mm
+    assert 0.5 < parts["Beam"][5] / beam_formula < 2.0

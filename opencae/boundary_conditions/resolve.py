@@ -163,6 +163,99 @@ THERMAL_ITEM_KINDS = ("temperature", "heat_flux", "heat_power", "convection", "r
                       "heat_generation")
 
 
+def _point_tri_dist(p: np.ndarray, a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
+    """Distance from points p (n, 3) to triangles (a, b, c) (n, 3 each), row by row (Ericson's closest point)."""
+    ab, ac, ap = b - a, c - a, p - a
+    d1, d2 = np.einsum("ij,ij->i", ab, ap), np.einsum("ij,ij->i", ac, ap)
+    bp = p - b
+    d3, d4 = np.einsum("ij,ij->i", ab, bp), np.einsum("ij,ij->i", ac, bp)
+    cp = p - c
+    d5, d6 = np.einsum("ij,ij->i", ab, cp), np.einsum("ij,ij->i", ac, cp)
+    va, vb, vc = d3 * d6 - d5 * d4, d5 * d2 - d1 * d6, d1 * d4 - d3 * d2
+    den = va + vb + vc
+    den = np.where(np.abs(den) < 1e-30, 1e-30, den)
+    v, w = vb / den, vc / den
+    q = a + ab * v[:, None] + ac * w[:, None]                                    # inside the face
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cases = [
+            ((d1 <= 0) & (d2 <= 0), a),
+            ((d3 >= 0) & (d4 <= d3), b),
+            ((d6 >= 0) & (d5 <= d6), c),
+            ((vc <= 0) & (d1 >= 0) & (d3 <= 0), a + ab * np.clip(d1 / (d1 - d3), 0, 1)[:, None]),
+            ((vb <= 0) & (d2 >= 0) & (d6 <= 0), a + ac * np.clip(d2 / (d2 - d6), 0, 1)[:, None]),
+            ((va <= 0) & ((d4 - d3) >= 0) & ((d5 - d6) >= 0),
+             b + (c - b) * np.clip((d4 - d3) / ((d4 - d3) + (d5 - d6)), 0, 1)[:, None]),
+        ]
+    done = np.zeros(len(p), bool)
+    for m, pt in cases:
+        m = m & ~done
+        q[m] = pt[m]
+        done |= m
+    return np.linalg.norm(p - q, axis=1)
+
+
+def _bonded_overlap(mesh: FEMesh, sides: dict, gap: float) -> dict:
+    """Keep only the element faces of a bond that lie within the bond's gap of the other side.
+
+    A CAD face can be much larger than the region where two parts meet (a tube bore with a short plug in it, a long
+    beam face under a small clamp). CalculiX ties every slave node whose projection onto the master surface is
+    within the position tolerance, and a flat facet of the master continues, for the projection, along the whole
+    slave face: the part would be glued far from where it touches. Here each element face is kept only when its
+    centroid or one of its corners is within ``gap`` (plus a small share of the local element size) of the other
+    side's element faces."""
+    from scipy.spatial import cKDTree
+    nc = 3 if mesh.shape == "tet" else 4
+    _, _, full = boundary_faces(mesh.elements, mesh.element_type)
+    el_bf, fn_bf, _ = boundary_faces(mesh.elements, mesh.element_type)
+    corners = {(int(e), int(f)): full[i, :nc] for i, (e, f) in enumerate(zip(el_bf, fn_bf))}
+    X = mesh.nodes
+
+    def tris(faces):
+        t = []
+        for ef in faces:
+            c = corners.get(ef)
+            if c is None:
+                continue
+            t.append((c[0], c[1], c[2]))
+            if nc == 4:
+                t.append((c[0], c[2], c[3]))
+        return np.asarray(t, int).reshape(-1, 3)
+
+    def size(faces):
+        t = tris(faces)
+        if not len(t):
+            return 0.0
+        e = np.linalg.norm(X[t[:, 1]] - X[t[:, 0]], axis=1)
+        return float(np.median(e))
+
+    out = {}
+    for side, other in (("slave", "master"), ("master", "slave")):
+        to = tris(sides[other])
+        if not len(to):
+            out[side] = []
+            continue
+        h = max(size(sides[side]), size(sides[other]))
+        lim = max(gap, 1e-9) * 1.5 + 0.05 * h
+        cen = X[to].mean(axis=1)
+        tree = cKDTree(cen)
+        keep = []
+        for ef in sides[side]:
+            c = corners.get(ef)
+            if c is None:
+                continue
+            pts = np.vstack([X[c].mean(axis=0), X[c]])                         # centroid and corners
+            k = min(12, len(cen))
+            _, idx = tree.query(pts, k=k)
+            idx = np.atleast_2d(idx).reshape(len(pts), -1)
+            P = np.repeat(pts, idx.shape[1], axis=0)
+            T = to[idx.ravel()]
+            d = _point_tri_dist(P, X[T[:, 0]], X[T[:, 1]], X[T[:, 2]]).reshape(len(pts), -1).min(axis=1)
+            if d[0] <= lim or np.count_nonzero(d[1:] <= lim) >= 2:
+                keep.append(ef)
+        out[side] = keep
+    return out
+
+
 def _resolve_interactions(project, mesh, bodies, body_ids, rm, add) -> list[tuple[int, int]]:
     """Map tie / contact interactions to element faces. Returns node pairs (one per interaction)
     that link the connected parts for the rigid-body check."""
@@ -193,6 +286,12 @@ def _resolve_interactions(project, mesh, bodies, body_ids, rm, add) -> list[tupl
                     if hit is not None:
                         faces.append(hit)
             sides[side] = sorted(set(faces))
+        if it.kind == "bonded" and sides["master"] and sides["slave"]:
+            sides = _bonded_overlap(mesh, sides, float((it.params or {}).get("tolerance") or 0.0))
+            if not sides["master"] or not sides["slave"]:
+                add(ERROR, "the bonded faces do not come within the bond's gap of each other anywhere on the mesh; "
+                           "bond again with a larger gap= (the measured gaps are listed by: bonds)", it.name)
+                continue
         if not sides["master"] or not sides["slave"]:
             add(ERROR, "both sides of an interaction need boundary faces. If the bodies touch, set Mesh controls > "
                        "Assembly mesh to 'separate' (a conformal mesh merges the touching faces) and remesh",
