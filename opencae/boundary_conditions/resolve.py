@@ -194,6 +194,23 @@ def _point_tri_dist(p: np.ndarray, a: np.ndarray, b: np.ndarray, c: np.ndarray) 
     return np.linalg.norm(p - q, axis=1)
 
 
+_BF_CACHE: dict = {}
+
+
+def _boundary_index(mesh: FEMesh):
+    """{(element, face number): row} and the corner nodes of every boundary face (cached per mesh)."""
+    key = id(mesh)
+    hit = _BF_CACHE.get(key)
+    if hit is not None and hit[0] is mesh:
+        return hit[1], hit[2]
+    nc = 3 if mesh.shape == "tet" else 4
+    el, fn, full = boundary_faces(mesh.elements, mesh.element_type)
+    index = {(int(e), int(f)): i for i, (e, f) in enumerate(zip(el, fn))}
+    _BF_CACHE.clear()
+    _BF_CACHE[key] = (mesh, index, np.asarray(full[:, :nc]))
+    return index, _BF_CACHE[key][2]
+
+
 def _bonded_overlap(mesh: FEMesh, sides: dict, gap: float) -> dict:
     """Keep only the element faces of a bond that lie within the bond's gap of the other side.
 
@@ -201,58 +218,57 @@ def _bonded_overlap(mesh: FEMesh, sides: dict, gap: float) -> dict:
     beam face under a small clamp). CalculiX ties every slave node whose projection onto the master surface is
     within the position tolerance, and a flat facet of the master continues, for the projection, along the whole
     slave face: the part would be glued far from where it touches. Here each element face is kept only when its
-    centroid or one of its corners is within ``gap`` (plus a small share of the local element size) of the other
+    centroid, or two of its corners, are within ``gap`` (plus a small share of the local element size) of the other
     side's element faces."""
     from scipy.spatial import cKDTree
-    nc = 3 if mesh.shape == "tet" else 4
-    _, _, full = boundary_faces(mesh.elements, mesh.element_type)
-    el_bf, fn_bf, _ = boundary_faces(mesh.elements, mesh.element_type)
-    corners = {(int(e), int(f)): full[i, :nc] for i, (e, f) in enumerate(zip(el_bf, fn_bf))}
+    index, corners = _boundary_index(mesh)
     X = mesh.nodes
+    nc = corners.shape[1]
 
-    def tris(faces):
-        t = []
-        for ef in faces:
-            c = corners.get(ef)
-            if c is None:
-                continue
-            t.append((c[0], c[1], c[2]))
-            if nc == 4:
-                t.append((c[0], c[2], c[3]))
-        return np.asarray(t, int).reshape(-1, 3)
+    def rows(faces):
+        r = [index.get((int(e), int(f))) for e, f in faces]
+        keep = [i for i, x in enumerate(r) if x is not None]
+        return np.asarray([r[i] for i in keep], int), keep
 
-    def size(faces):
-        t = tris(faces)
-        if not len(t):
+    def tris(C):
+        if nc == 3:
+            return C
+        return np.vstack([C[:, [0, 1, 2]], C[:, [0, 2, 3]]])
+
+    def size(C):
+        if not len(C):
             return 0.0
-        e = np.linalg.norm(X[t[:, 1]] - X[t[:, 0]], axis=1)
-        return float(np.median(e))
+        return float(np.median(np.linalg.norm(X[C[:, 1]] - X[C[:, 0]], axis=1)))
 
     out = {}
     for side, other in (("slave", "master"), ("master", "slave")):
-        to = tris(sides[other])
-        if not len(to):
+        r_o, _ = rows(sides[other])
+        r_s, keep_idx = rows(sides[side])
+        if not len(r_o) or not len(r_s):
             out[side] = []
             continue
-        h = max(size(sides[side]), size(sides[other]))
+        To = tris(corners[r_o])
+        Cs = corners[r_s]
+        h = max(size(Cs), size(corners[r_o]))
         lim = max(gap, 1e-9) * 1.5 + 0.05 * h
-        cen = X[to].mean(axis=1)
-        tree = cKDTree(cen)
-        keep = []
-        for ef in sides[side]:
-            c = corners.get(ef)
-            if c is None:
-                continue
-            pts = np.vstack([X[c].mean(axis=0), X[c]])                         # centroid and corners
-            k = min(12, len(cen))
-            _, idx = tree.query(pts, k=k)
-            idx = np.atleast_2d(idx).reshape(len(pts), -1)
-            P = np.repeat(pts, idx.shape[1], axis=0)
-            T = to[idx.ravel()]
-            d = _point_tri_dist(P, X[T[:, 0]], X[T[:, 1]], X[T[:, 2]]).reshape(len(pts), -1).min(axis=1)
-            if d[0] <= lim or np.count_nonzero(d[1:] <= lim) >= 2:
-                keep.append(ef)
-        out[side] = keep
+        tree = cKDTree(X[To].mean(axis=1))
+        pts = np.concatenate([X[Cs].mean(axis=1)[:, None, :], X[Cs]], axis=1)          # (n, 1 + nc, 3)
+        P = pts.reshape(-1, 3)
+        k = min(12, len(To))
+        keep_mask = np.zeros(len(Cs), bool)
+        step = 200_000 // max(k, 1)
+        dmin = np.empty(len(P))
+        for a in range(0, len(P), step):
+            pp = P[a:a + step]
+            _, idx = tree.query(pp, k=k)
+            idx = np.asarray(idx).reshape(len(pp), -1)
+            T = To[idx.ravel()]
+            d = _point_tri_dist(np.repeat(pp, idx.shape[1], axis=0), X[T[:, 0]], X[T[:, 1]], X[T[:, 2]])
+            dmin[a:a + len(pp)] = d.reshape(len(pp), -1).min(axis=1)
+        dm = dmin.reshape(len(Cs), 1 + nc)
+        keep_mask = (dm[:, 0] <= lim) | (np.count_nonzero(dm[:, 1:] <= lim, axis=1) >= 2)
+        faces = sides[side]
+        out[side] = [faces[keep_idx[i]] for i in np.nonzero(keep_mask)[0]]
     return out
 
 
@@ -287,11 +303,12 @@ def _resolve_interactions(project, mesh, bodies, body_ids, rm, add) -> list[tupl
                         faces.append(hit)
             sides[side] = sorted(set(faces))
         if it.kind == "bonded" and sides["master"] and sides["slave"]:
-            sides = _bonded_overlap(mesh, sides, float((it.params or {}).get("tolerance") or 0.0))
-            if not sides["master"] or not sides["slave"]:
-                add(ERROR, "the bonded faces do not come within the bond's gap of each other anywhere on the mesh; "
-                           "bond again with a larger gap= (the measured gaps are listed by: bonds)", it.name)
-                continue
+            near = _bonded_overlap(mesh, sides, float((it.params or {}).get("tolerance") or 0.0))
+            if near["master"] and near["slave"]:
+                sides = near
+            else:   # the parts overlap (an interference fit): the faces lie inside each other, not next to each other
+                add(WARNING, "the bonded parts overlap, so their faces were tied without the 'only where they meet' "
+                             "filter (check the joint region in the result)", it.name)
         if not sides["master"] or not sides["slave"]:
             add(ERROR, "both sides of an interaction need boundary faces. If the bodies touch, set Mesh controls > "
                        "Assembly mesh to 'separate' (a conformal mesh merges the touching faces) and remesh",

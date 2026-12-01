@@ -253,7 +253,7 @@ def direction_label(v) -> str:
 
 # ------------------------------------------------------------------------------------------------ faces
 FACE_HELP = ("a face number (see: faces of <component>), largest, smallest, top, bottom, +x, -x, +y, -y, +z, -z, "
-             "tip, base")
+             "tip, base, or near(x,y,z,r): every face whose centre is within r of the point (model units)")
 _SIDES = {"top": "+z", "bottom": "-z", "up": "+z", "down": "-z", "left": "-x", "right": "+x", "front": "-y",
           "back": "+y"}
 
@@ -344,6 +344,17 @@ def resolve_faces(session, body, spec: str, study=None) -> tuple:
             raise CommandError(f"{body.name} has no flat face looking towards {s}.",
                                chips=[f"faces of {body.name}"])
         return [f.index], ""
+    m = re.match(r"^near\s*\(?\s*([-+0-9.eE]+)\s*,\s*([-+0-9.eE]+)\s*,\s*([-+0-9.eE]+)\s*(?:,\s*([0-9.eE]+))?\s*\)?$", s)
+    if m:
+        pt = np.array([float(m.group(i)) for i in (1, 2, 3)])
+        r = float(m.group(4)) if m.group(4) else 0.1 * max(body.size, 1e-9)
+        idx = [f.index for f in body.faces
+               if f.centroid is not None and np.linalg.norm(np.asarray(f.centroid, float) - pt) <= r]
+        if not idx:
+            raise CommandError(f"No face of {body.name} has its centre within {r:g} of ({', '.join(m.group(i) for i in (1, 2, 3))}). "
+                               "Give a larger radius: near(x,y,z,r).", chips=[f"faces of {body.name}"])
+        area = sum(float(body.faces[i].area) for i in idx)
+        return idx, f"{len(idx)} faces of {body.name} within {r:g} of the point ({area:.4g} area in total)"
     if s in ("tip", "end", "free end", "base", "root"):
         f, why = tip_face(session, body, study, base=s in ("base", "root"))
         return [f.index], f"'{s}' of {body.name} = face {f.index + 1} ({why})"

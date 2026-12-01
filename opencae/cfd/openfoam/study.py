@@ -14,7 +14,7 @@ from typing import Optional
 
 import numpy as np
 
-from opencae.boundary_conditions.resolve import ERROR, WARNING, Issue
+from opencae.boundary_conditions.resolve import ERROR, INFO, WARNING, Issue
 from opencae.cfd.openfoam.case import FoamSetup, Patch, fine_tessellation, refinement_level, write_case
 
 FLOW_KINDS = {"velocity_inlet": "inlet", "pressure_outlet": "outlet", "wall": "wall", "slip_wall": "slip"}
@@ -54,6 +54,25 @@ def inside_point(body, rng_seed: int = 7) -> Optional[np.ndarray]:
         if best_d > 0.05 * body.size:
             break
     return best
+
+
+MAX_WALL_LEVEL = 6
+
+
+def _default_wall_level(body, patches, hb: float) -> int:
+    """Wall refinement level when none is set: about four cells across the typical thickness of the parts in the
+    flow, t = 2 V / A (the volume they take out of the box and their wetted area; a thin wing gives its thickness).
+    Level 1 (the earlier fixed default) when that cannot be estimated; never above MAX_WALL_LEVEL."""
+    walls = [i for pt in patches if pt.kind == "wall" for i in pt.faces]
+    if not walls:
+        return 1
+    area = float(sum(body.faces[i].area for i in walls if 0 <= i < len(body.faces)))
+    box = float(np.prod(np.asarray(body.bbox[1]) - np.asarray(body.bbox[0])))
+    removed = box - float(body.volume or 0.0)
+    if area <= 0 or removed <= 0 or not np.isfinite(removed):
+        return 1
+    t = 2.0 * removed / area
+    return int(min(MAX_WALL_LEVEL, max(1, refinement_level(hb, t / 4.0))))
 
 
 def build(session, case_dir: Optional[Path], iterations: Optional[int] = None,
@@ -128,10 +147,15 @@ def build(session, case_dir: Optional[Path], iterations: Optional[int] = None,
         add(ERROR, "fluid density and viscosity must be > 0", "Analysis")
     # mesh controls
     hb = (ms.size_max or body.size / 20.0)
+    wall_level = _default_wall_level(body, patches, hb)
     for pt in patches:
         sizes = [r.size for r in ms.refinements
                  if any(t.kind == "face" and t.body == body.id and t.index in pt.faces for t in r.targets)]
-        pt.level = refinement_level(hb, min(sizes)) if sizes else (1 if pt.kind == "wall" else 0)
+        pt.level = refinement_level(hb, min(sizes)) if sizes else (wall_level if pt.kind == "wall" else 0)
+    if wall_level > 1 and any(pt.kind == "wall" for pt in patches):
+        add(INFO, f"walls refined {wall_level} levels below the {hb * sc * 1000:.0f} mm background cells (about "
+                  f"{hb / 2 ** wall_level * sc * 1000:.1f} mm at the walls), from the thickness of the parts in the "
+                  f"flow; set a local mesh size on the walls to change it", "Mesh")
     # snappyHexMesh layer heuristics: stated as warnings, never adjusted silently
     if int(ms.bl_layers or 0) and float(ms.bl_first or 0) > 0:
         n, g, t1 = int(ms.bl_layers), float(ms.bl_growth or 1.2), float(ms.bl_first)

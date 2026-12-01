@@ -155,7 +155,7 @@ class Console2(QObject):
         except Exception:  # noqa: BLE001 - the 1.0 grammar must never break a line
             return False
 
-    _LEGACY_VERBS = {"iterate", "compare", "checks", "clean", "setup", "params", "example", "mode", "python"}
+    _LEGACY_VERBS = {"iterate", "compare", "checks", "clean", "setup", "doctor", "params", "example", "mode", "python"}
     _DRONE_SECTIONS = {"propulsion", "environment", "aero", "materials", "mass", "analyses", "geometry", "roles",
                        "structure", "flight", "control", "requirements", "payload", "battery"}
 

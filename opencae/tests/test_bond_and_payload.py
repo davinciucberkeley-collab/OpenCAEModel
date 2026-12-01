@@ -155,3 +155,12 @@ def test_bond_ties_only_where_the_faces_meet(eng, tmp_path):
     E, I, L = 70e3, 10 * 10 ** 3 / 12, 180.0
     beam_formula = 10 * L ** 3 / (3 * E * I)                                     # 0.33 mm
     assert 0.5 < parts["Beam"][5] / beam_formula < 2.0
+
+
+def test_faces_near_a_point(eng, tmp_path):
+    step = _write_step(tmp_path / "Beam.step", {"Beam": _box(0, 0, 0, 200, 10, 10)})
+    assert eng.execute(f'import "{step}"').ok
+    r = eng.execute("load Beam face near(200,5,5,3) force=1N dir=-z")
+    assert r.ok, r.text
+    r = eng.execute("load Beam face near(500,5,5,3) force=1N dir=-z")
+    assert r.kind == "err" and "within" in r.text
