@@ -171,6 +171,7 @@ class Ctx:
                         other.mesh_settings.size_max > 0 and not other.analysis.analysis_type.startswith("cfd"):
                     st.mesh_settings.size_max = other.mesh_settings.size_max
                     st.mesh_settings.element_order = other.mesh_settings.element_order
+                    st.mesh_settings.curvature_points = other.mesh_settings.curvature_points
                     break
         if activate and p.active_study != st.id:
             s.set_active_study(st.id)

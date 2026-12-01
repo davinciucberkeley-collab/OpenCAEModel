@@ -17,7 +17,7 @@ def mesh_size_for(ctx, study, level: str) -> float:
     return round(max(b.size for b in bodies) / MESH_DIVISIONS[level], 6)
 
 
-def apply_mesh(ctx, study, value, order=None) -> tuple:
+def apply_mesh(ctx, study, value, order=None, curvature=None) -> tuple:
     """Set the mesh density of a study from "coarse" | "medium" | "fine" | a size ("2mm"). Returns (size, level)."""
     text = str(value).strip().lower()
     if text in MESH_DIVISIONS:
@@ -33,6 +33,15 @@ def apply_mesh(ctx, study, value, order=None) -> tuple:
         if str(order) not in ("1", "2"):
             raise CommandError("order must be 1 (linear elements) or 2 (quadratic elements).")
         ms.element_order = int(order)
+    if curvature is not None:
+        c = str(curvature).strip().lower()
+        c = "0" if c in ("off", "no", "none") else c
+        try:
+            ms.curvature_points = int(float(c))
+        except ValueError:
+            raise CommandError("curvature= is the number of elements around a full circle (e.g. 12), or 0 / off.")
+        if ms.curvature_points < 0:
+            raise CommandError("curvature= cannot be negative.")
     return float(size), level
 
 
@@ -47,7 +56,7 @@ def mesh_is_current(session) -> bool:
 def ensure_mesh(ctx, study, label: str, opts: dict) -> None:
     """Before a run: honour ``mesh=`` on the command, else keep what the study has, else assume medium."""
     if "mesh" in opts:
-        apply_mesh(ctx, study, opts["mesh"], opts.get("order"))
+        apply_mesh(ctx, study, opts["mesh"], opts.get("order"), opts.get("curvature"))
         ctx.ledger.override("mesh", study=study.id)
         return
     if study.mesh_settings.size_max > 0 or ctx.project.mesh_is_current(study):
@@ -73,7 +82,9 @@ def holder_studies(ctx, target) -> list:
          "Set the mesh density of components: coarse, medium, fine or an element size.",
          ["assign mesh fine to left finger", "assign mesh 2mm to palm", "assign mesh coarse order=1 to assembly"],
          "Mesh", aliases=["set mesh {level} on {targets}", "mesh {level} to {targets}"],
-         options={"order": "1 = linear elements, 2 = quadratic elements (default)"},
+         options={"order": "1 = linear elements, 2 = quadratic elements (default)",
+                  "curvature": "elements around a full circle on curved faces (default 12); 0 or off = same size "
+                               "everywhere (use it when Gmsh cannot mesh a curved or periodic surface)"},
          slots={"level": "level", "targets": "component"})
 def cmd_assign_mesh(ctx, args, opts):
     targets = ctx.resolve(args["targets"])
@@ -81,13 +92,13 @@ def cmd_assign_mesh(ctx, args, opts):
     rows, over = [], []
     for t in targets:
         for st in holder_studies(ctx, t):
-            size, level = apply_mesh(ctx, st, args["level"], opts.get("order"))
+            size, level = apply_mesh(ctx, st, args["level"], opts.get("order"), opts.get("curvature"))
             over += ctx.ledger.override("mesh", study=st.id)
             rows.append([t.name, st.name, level, size, st.mesh_settings.element_order])
     from opencae.engine.cmd_bond import bonded_study
     sb = bonded_study(ctx.project)          # parts glued by bond: their shared study gets the density too
     if sb is not None and {t.id for t in targets} & set(sb.analysis_body_ids()):
-        size, level = apply_mesh(ctx, sb, args["level"], opts.get("order"))
+        size, level = apply_mesh(ctx, sb, args["level"], opts.get("order"), opts.get("curvature"))
         over += ctx.ledger.override("mesh", study=sb.id)
         rows.append(["(bonded parts)", sb.name, level, size, sb.mesh_settings.element_order])
     us = ctx.units

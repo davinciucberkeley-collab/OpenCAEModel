@@ -155,7 +155,7 @@ def bond_groups(project, ids: list) -> list:
 def bonded_study(project):
     """The study holding the bonds (one per project)."""
     for st in project.studies:
-        if bond_items(st):
+        if bond_items(st) and st.analysis.analysis_type == "linear_static":
             return st
     return None
 

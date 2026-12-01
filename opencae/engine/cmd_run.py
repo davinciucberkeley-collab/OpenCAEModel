@@ -364,6 +364,14 @@ def plan_ccx(ctx, analysis: str, targets: list, opts: dict, per_component: bool 
     Parts joined by bonds (bond command) are one group, solved together in the bonded study."""
     need_ccx(ctx)
     groups = [[t] for t in targets] if per_component else [targets]
+    if per_component and analysis == "thermal" and len(targets) > 1:
+        from opencae.engine.cmd_bond import bond_groups, bonded_study
+        if bonded_study(ctx.project) is not None:
+            by_id = {t.id: t for t in targets}
+            groups = [[by_id[i] for i in g] for g in bond_groups(ctx.project, list(by_id))]
+            plans = [_prepare_bonded_thermal(ctx, g, opts) for g in groups if len(g) > 1]
+            plans += [prepare(ctx, analysis, g, opts) for g in groups if len(g) == 1]
+            return _check_plans(ctx, analysis, plans)
     if per_component and analysis == "structural" and len(targets) > 1:
         from opencae.engine.cmd_bond import bond_groups, bonded_study
         st_b = bonded_study(ctx.project)
@@ -400,6 +408,42 @@ def _prepare_bonded(ctx, analysis: str, group: list, st, opts: dict) -> Plan:
     return plan
 
 
+def _prepare_bonded_thermal(ctx, group: list, opts: dict) -> Plan:
+    """Bonded parts conduct heat to each other: one thermal study holds the group, with copies of the bonds of the
+    bonded (structural) study, and the thermal conditions given on the parts' own thermal studies move into it."""
+    from opencae.engine.cmd_bond import TAG, _move_conditions, bond_items, bonded_study
+    from opencae.engine.services import carry_material
+    ids = [t.id for t in group]
+    st, created = ctx.study_for("thermal", group)
+    if created:
+        st.name = "thermal – bonded parts" if len(ids) == len(R.component_targets(ctx.session)) else \
+            "thermal – bonded " + ", ".join(t.name for t in group[:3]) + ("…" if len(group) > 3 else "")
+    st.mesh_settings.assembly_mesh = "separate"
+    src = bonded_study(ctx.project)
+    keep = [it for it in st.interactions if not (it.params or {}).get(TAG)]
+    st.interactions = keep + [copy.deepcopy(it) for it in bond_items(src)
+                              if it.master[0].body in ids and it.slave[0].body in ids]
+    moved = _move_conditions(ctx, st, ids)
+    if moved:
+        ctx.notes.append(f"Moved into {st.name}: " + "; ".join(moved) + ".")
+    carry_material(ctx.project, st, ids)
+    parts = [x for x in ctx.project.studies if x.analysis.analysis_type == st.analysis.analysis_type and x is not st
+             and len(x.analysis_body_ids()) == 1 and x.analysis_body_ids()[0] in ids and x.mesh_settings.size_max > 0]
+    if parts:                                        # the mesh set on the parts carries over to the group
+        src_ms = min((x.mesh_settings for x in parts), key=lambda m: m.size_max)
+        if not st.mesh_settings.size_max:
+            st.mesh_settings.size_max = src_ms.size_max
+            st.mesh_settings.element_order = src_ms.element_order
+        st.mesh_settings.curvature_points = min(x.mesh_settings.curvature_points for x in parts)
+    plan = Plan("thermal", group, st)
+    _prepare_thermal(ctx, plan)
+    if plan.skip:
+        return plan
+    ensure_material(ctx, st, group)
+    ensure_mesh(ctx, st, plan.label, opts)
+    return plan
+
+
 def _check_plans(ctx, analysis: str, plans: list) -> list:
     if not [p for p in plans if not p.skip]:
         names = ", ".join(p.label for p in plans[:4])
@@ -413,6 +457,157 @@ def _check_plans(ctx, analysis: str, plans: list) -> list:
     return plans
 
 
+# ------------------------------------------------------------------------------------------------ adaptive meshing
+ADAPT_RATIO = 0.7
+ADAPT_TOL = 0.02
+ADAPT_MAX_ELEMENTS = 400_000
+
+
+def adapt_settings(ctx, opts: dict) -> Optional[dict]:
+    """The adapt= options of a run, or None when adaptive meshing is off."""
+    if not opts.get("adapt"):
+        return None
+    try:
+        passes = int(str(opts["adapt"]).strip())
+    except ValueError:
+        raise CommandError("adapt= is the largest number of refinement passes, e.g. adapt=3.")
+    if passes < 1 or passes > 8:
+        raise CommandError("adapt= must be between 1 and 8 passes.")
+    tol_t = str(opts.get("tol", f"{ADAPT_TOL * 100:g}%")).strip()
+    try:
+        tol = float(tol_t.rstrip("%")) / (100.0 if tol_t.endswith("%") or float(tol_t.rstrip("%")) >= 1 else 1.0)
+        ratio = float(opts.get("ratio", ADAPT_RATIO))
+        cap = int(float(opts.get("max_elements", ADAPT_MAX_ELEMENTS)))
+    except ValueError:
+        raise CommandError("tol=, ratio= and max_elements= must be numbers (tol=2%, ratio=0.7, max_elements=400000).")
+    if not 0 < tol < 1:
+        raise CommandError("tol= must be between 0 and 100 %.")
+    if not 0.2 <= ratio < 1:
+        raise CommandError("ratio= must be between 0.2 and 0.99 (the element size is multiplied by it each pass).")
+    return {"passes": passes, "tol": tol, "ratio": ratio, "max_elements": cap}
+
+
+def adapt_watch(ctx, study, analysis: str) -> dict:
+    """The result values adaptive meshing watches, from what the solver wrote."""
+    n = study_numbers(ctx, study)
+    if analysis == "thermal":
+        return {"max temperature °C": n.get("max_temperature_C"), "min temperature °C": n.get("min_temperature_C")}
+    if analysis == "modal":
+        return {"first frequency Hz": n.get("first_frequency_hz")}
+    if analysis == "fluid":
+        return {"max velocity m/s": n.get("max_velocity_m_s"), "max pressure Pa": n.get("max_pressure_Pa"),
+                "min pressure Pa": n.get("min_pressure_Pa")}
+    return {f"max von Mises {n.get('stress_unit')}": n.get("max_von_mises"),
+            f"max displacement {n.get('length_unit')}": n.get("max_displacement")}
+
+
+def adapt_change(analysis: str, old: dict, new: dict) -> Optional[float]:
+    """Largest relative change between two passes. Temperatures and pressures are compared with the spread of the
+    field (an offset such as the ambient temperature does not make a change look small)."""
+    keys = [k for k in new if new.get(k) is not None and old.get(k) is not None]
+    if not keys:
+        return None
+    if analysis in ("thermal", "fluid"):
+        lo = [k for k in keys if k.startswith("min")]
+        hi = [k for k in keys if k.startswith("max") and "velocity" not in k]
+        spread = abs(new[hi[0]] - new[lo[0]]) if hi and lo else 0.0
+        out = []
+        for k in keys:
+            ref = abs(new[k]) if "velocity" in k else spread
+            out.append(abs(new[k] - old[k]) / ref if ref > 0 else 0.0)
+        return max(out)
+    return max(abs(new[k] - old[k]) / abs(new[k]) if new[k] else 0.0 for k in keys)
+
+
+def _refine_near(ctx, study, analysis: str, size: float) -> str:
+    """Local refinement at the hot spot (the location of the peak stress / temperature), if the solver gave it."""
+    from opencae.geometry.references import make_ref
+    from opencae.project.model import MeshRefinement
+    sm = study.results.summary or {}
+    loc = sm.get("max_von_mises_location") if analysis == "structural" else \
+        sm.get("max_temperature_location") if analysis == "thermal" else None
+    if not loc or len(loc) != 3:
+        return ""
+    r = 3.0 * size
+    for bid in study.analysis_body_ids():
+        body = ctx.session.bodies.get(bid)
+        if body is None:
+            continue
+        try:
+            faces, _note = R.resolve_faces(ctx.session, body, f"near({loc[0]:.6g},{loc[1]:.6g},{loc[2]:.6g},{r:.6g})",
+                                           study)
+        except Exception:  # noqa: BLE001 - this body is not at the hot spot
+            continue
+        if faces:
+            n = len(study.mesh_settings.refinements) + 1
+            study.mesh_settings.refinements.append(
+                MeshRefinement([make_ref(body, "face", int(i)) for i in faces], float(size / 2.0),
+                               name=f"Adaptive refinement {n}"))
+            return f"{body.name}, {len(faces)} face(s) near ({loc[0]:.4g}, {loc[1]:.4g}, {loc[2]:.4g})"
+    return ""
+
+
+def adapt_solve(ctx, plan: Plan, job, ad: dict, force: bool) -> None:
+    """Solve, then refine and solve again until the watched values change by less than tol between passes, the
+    pass limit or the element limit is reached. Every pass is kept in plan.result["adapt"] (never hidden)."""
+    from opencae.engine.cmd_mesh import mesh_size_for
+    st = plan.study
+    ms = st.mesh_settings
+    if not ms.size_max:
+        ms.size_max = mesh_size_for(ctx, st, "medium") if not plan.analysis == "fluid" else 0.0
+    rows, prev, status = [], None, f"not settled after {ad['passes']} refinement pass(es)"
+    for k in range(ad["passes"] + 1):
+        if job.cancelled:
+            status = "stopped"
+            break
+        if k:
+            plan.result.clear()
+        solve_plan(ctx, plan, job, force or k > 0)
+        if not plan.result.get("ok"):
+            status = f"pass {k} failed: {plan.result.get('error')}"
+            plan.result["adapt"] = {"rows": rows, "status": status}
+            return
+        cur = adapt_watch(ctx, st, plan.analysis)
+        ch = adapt_change(plan.analysis, prev, cur) if prev else None
+        n_el = plan.result.get("elements") or (st.results.summary or {}).get("cells")
+        rows.append([k, round(ms.size_max, 6) if ms.size_max else "auto", n_el,
+                     *[None if v is None else round(float(v), 6) for v in cur.values()],
+                     "–" if ch is None else f"{100 * ch:.2f} %"])
+        if ch is not None and ch <= ad["tol"]:
+            status = f"settled: change {100 * ch:.2f} % ≤ {100 * ad['tol']:g} % at pass {k}"
+            break
+        if k == ad["passes"]:
+            break
+        if n_el and n_el * (1.0 / ad["ratio"]) ** 3 > ad["max_elements"]:
+            status = (f"stopped at pass {k}: the next mesh would exceed max_elements={ad['max_elements']} "
+                      f"(about {int(n_el / ad['ratio'] ** 3)})")
+            break
+        prev = cur
+        job.say(f"Refining the mesh of {plan.label} (pass {k + 1})…")
+        if plan.analysis == "fluid":
+            dom = ctx.session.bodies.get(st.analysis_body_ids()[0])
+            base = ms.size_max or (dom.size / 20.0 if dom is not None else 0.0)
+            ms.size_max = float(base * ad["ratio"])
+        else:
+            ms.size_max = float(ms.size_max * ad["ratio"])
+            for r in ms.refinements:
+                r.size = min(r.size, ms.size_max)
+            where = _refine_near(ctx, st, plan.analysis, ms.size_max)
+            if where:
+                rows[-1].append(f"refined near {where}")
+    plan.result["adapt"] = {"rows": rows, "status": status, "watch": list(adapt_watch(ctx, st, plan.analysis))}
+
+
+def adapt_table(plan: Plan) -> Optional[Table]:
+    a = plan.result.get("adapt")
+    if not a or not a.get("rows"):
+        return None
+    watch = a.get("watch") or [f"value {i + 1}" for i in range(len(a["rows"][0]) - 4)]
+    cols = ["pass", "element size", "elements"] + watch + ["change"]
+    rows = [r[:len(cols)] for r in a["rows"]]
+    return Table(cols, rows, f"Adaptive meshing – {plan.label}: {a['status']}")
+
+
 def run_ccx(ctx, analysis: str, targets: list, opts: dict, per_component: bool = True) -> Reply:
     return exec_ccx(ctx, analysis, plan_ccx(ctx, analysis, targets, opts, per_component), opts)
 
@@ -421,13 +616,17 @@ def exec_ccx(ctx, analysis: str, plans: list, opts: dict) -> Reply:
     runnable = [p for p in plans if not p.skip]
     force = str(opts.get("force", "")).lower() in ("yes", "true", "1")
     s = ctx.session
+    ad = adapt_settings(ctx, opts)
 
     def work(job):
         for p in runnable:
             if job.cancelled:
                 p.result.update(ok=False, error="stopped")
                 continue
-            solve_plan(ctx, p, job, force)
+            if ad:
+                adapt_solve(ctx, p, job, ad, force)
+            else:
+                solve_plan(ctx, p, job, force)
         return len([p for p in runnable if p.result.get("ok")])
 
     def finish(job):
@@ -444,7 +643,13 @@ def exec_ccx(ctx, analysis: str, plans: list, opts: dict) -> Reply:
         if ok:
             s.set_active_study(ok[-1].study.id)
         if len(plans) == 1:
-            return _single_reply(ctx, plans[0])
+            rep = _single_reply(ctx, plans[0])
+            t = adapt_table(plans[0])
+            if t is not None:
+                rep.text += f" Adaptive meshing: {plans[0].result['adapt']['status']}."
+                rep.table = t
+                rep.data["adapt"] = plans[0].result["adapt"]
+            return rep
         tab = Table(_columns(ctx, analysis), [_row(ctx, p) for p in plans], f"{analysis} – assembly summary")
         bad = [p for p in runnable if not p.result.get("ok")]
         skipped = [p for p in plans if p.skip]
@@ -455,7 +660,10 @@ def exec_ccx(ctx, analysis: str, plans: list, opts: dict) -> Reply:
         if skipped:
             txt += f", {len(skipped)} not run ({', '.join(p.label for p in skipped)}: " \
                    f"{skipped[0].skip.replace('not run: ', '')})"
-        txt += ". One study per component."
+        txt += ". One study per component (bonded parts: one study per bonded group)."
+        ad_txt = [f"{p.label}: {p.result['adapt']['status']}" for p in plans if p.result.get("adapt")]
+        if ad_txt:
+            txt += " Adaptive meshing – " + "; ".join(ad_txt) + "."
         if cond:
             txt += f" Conditional results, based on {len(cond)} assumption{'s' if len(cond) != 1 else ''}: " \
                    f"{', '.join(cond)}."
@@ -466,7 +674,8 @@ def exec_ccx(ctx, analysis: str, plans: list, opts: dict) -> Reply:
                            "studies": [p.study.name for p in plans if p.study is not None],
                            "solved": [p.label for p in ok], "failed": [p.label for p in bad],
                            "not_run": [p.label for p in skipped], "assumption_ids": cond,
-                           "conditional": bool(cond), "results": {p.label: p.result for p in plans}})
+                           "conditional": bool(cond), "results": {p.label: p.result for p in plans},
+                           "adapt_tables": [adapt_table(p) for p in plans if adapt_table(p) is not None]})
 
     title = f"{analysis} on " + ("assembly" if len(plans) > 1 else plans[0].label)
     return ctx.run(title, work, finish, kind=analysis, study=", ".join(p.study.name for p in runnable))
@@ -499,6 +708,84 @@ def _single_reply(ctx, plan: Plan) -> Reply:
 
 
 # ------------------------------------------------------------------------------------------------ fluid
+DOMAIN_PRESETS = {  # flow box sizes as multiples of the largest part dimension: upstream, downstream, lateral
+    "compact": (1.0, 2.0, 0.75), "standard": (3.0, 6.0, 2.0), "large": (5.0, 10.0, 3.0)}
+
+
+def domain_settings(opts: dict) -> dict:
+    """The flow-box size from domain=compact|standard|large and upstream=/downstream=/lateral= (multiples of the
+    largest part dimension) and symmetry=+y etc. Empty when none of them was given (the box keeps its size)."""
+    out: dict = {}
+    if "domain" in opts:
+        name = str(opts["domain"]).strip().lower()
+        if name not in DOMAIN_PRESETS:
+            raise CommandError("domain= must be compact, standard or large (or give upstream=, downstream=, lateral=).")
+        out.update(zip(("upstream", "downstream", "lateral"), DOMAIN_PRESETS[name]))
+    for k, lo in (("upstream", 0.5), ("downstream", 1.0), ("lateral", 0.25)):
+        if k in opts:
+            try:
+                v = float(str(opts[k]).strip().rstrip("xX"))
+            except ValueError:
+                raise CommandError(f"{k}= is a multiple of the largest part dimension, e.g. {k}=1.5.")
+            if not lo <= v <= 20:
+                raise CommandError(f"{k}= must be between {lo:g} and 20 (times the largest part dimension).")
+            out[k] = v
+    if "symmetry" in opts:
+        sym = str(opts["symmetry"]).strip().lower()
+        if sym in ("none", "no", "off", ""):
+            out["symmetry"] = ""
+        else:
+            d = R.direction_label(R.direction(sym))
+            if d.startswith("("):
+                raise CommandError("symmetry= is the side of the box on the symmetry plane: +x, -x, +y, -y, +z or -z.")
+            out["symmetry"] = d
+    return out
+
+
+def _domain_text(feat) -> str:
+    q = feat.params
+    t = (f"flow box {q.get('upstream', 3.0):g}x upstream, {q.get('downstream', 6.0):g}x downstream, "
+         f"{q.get('lateral', 2.0):g}x to the sides (x = largest part dimension)")
+    return t + (f", symmetry plane on {q['symmetry']}" if q.get("symmetry") else "")
+
+
+def rebuild_flow_domain(ctx, st, axis: Optional[str] = None, domain: Optional[dict] = None):
+    """Build the flow box and its study again (new direction or size); the fluid, model, speed and mesh settings
+    and the assumptions that point at the study are kept."""
+    p, s = ctx.project, ctx.session
+    dom = st.analysis_body_ids()[0]
+    feat = next((f for f in p.geometry.features if f.id == dom and f.kind == "enclosure"), None)
+    inlet = next((x for x in st.loads if x.kind == "velocity_inlet"), None)
+    if feat is None or inlet is None:
+        raise CommandError("The flow domain of this study was changed by hand; set the direction and size there.")
+    q = dict(feat.params)
+    q.update(domain or {})
+    ids, speed, an, name = list(q["bodies"]), float(inlet.params["magnitude"]), st.analysis, st.name
+    ms = st.mesh_settings
+    p.geometry.features = [f for f in p.geometry.features if f.id != feat.id]
+    p.geometry.body_names.pop(feat.id, None)
+    if p.active_study == st.id:
+        nxt = next((x.id for x in p.studies if x.id != st.id), None)
+        if nxt:
+            s.set_active_study(nxt)
+    s.delete_study(st.id)
+    s.regenerate()
+    try:
+        new = s.create_flow_domain(ids, axis or q.get("axis", "+x"), speed, upstream=float(q.get("upstream", 3.0)),
+                                   downstream=float(q.get("downstream", 6.0)), lateral=float(q.get("lateral", 2.0)),
+                                   name=name, symmetry=q.get("symmetry", "") or "")
+    except (ValueError, LookupError) as exc:
+        raise CommandError(f"The flow domain could not be made again: {exc}")
+    new.analysis.fluid_name, new.analysis.fluid_density = an.fluid_name, an.fluid_density
+    new.analysis.fluid_viscosity, new.analysis.flow_model = an.fluid_viscosity, an.flow_model
+    new.mesh_settings.size_max, new.mesh_settings.refinements = ms.size_max, []
+    for other in ctx.ledger.items:
+        if other.data.get("study") == st.id:
+            other.data["study"] = new.id
+            ctx.ledger.update(other)
+    return new
+
+
 def _flow_study_for(ctx, ids: list):
     p = ctx.project
     for f in p.geometry.features:
@@ -562,7 +849,11 @@ def _make_flow_study(ctx, targets: list, opts: dict, label: str):
                                f"{'above' if re > RE_TURBULENT else 'below'} {RE_TURBULENT:.0e}",
                                [f"{ctx.line} model=laminar", f"{ctx.line} model=sst"], data=data))
     try:
-        st = s.create_flow_domain(ids, axis, speed, name=ctx.study_name("fluid", targets))
+        dm = {"upstream": 3.0, "downstream": 6.0, "lateral": 2.0, "symmetry": ""}
+        dm.update(domain_settings(opts))
+        st = s.create_flow_domain(ids, axis, speed, upstream=dm["upstream"], downstream=dm["downstream"],
+                                  lateral=dm["lateral"], name=ctx.study_name("fluid", targets),
+                                  symmetry=dm["symmetry"])
     except (ValueError, LookupError) as exc:
         raise CommandError(f"The flow domain around {label} could not be made: {exc}")
     st.analysis.fluid_name = fluid
@@ -589,6 +880,10 @@ def run_fluid(ctx, targets: list, opts: dict) -> Reply:
         ctx.save_point("flow domain")
         st, setup = _make_flow_study(ctx, targets, opts, label)
     else:
+        want = domain_settings(opts)
+        if want and any(_feat.params.get(k) != v for k, v in want.items()):
+            ctx.save_point("flow domain size")
+            st = rebuild_flow_domain(ctx, st, domain=want)
         inlet = next((x for x in st.loads if x.kind == "velocity_inlet"), None)
         if "speed" in opts and inlet is not None:
             inlet.params["magnitude"] = ctx.quantity(opts["speed"], "velocity", "m/s")
@@ -630,9 +925,17 @@ def run_fluid(ctx, targets: list, opts: dict) -> Reply:
                      f"{setup.get('model')}) and the OpenFOAM case in {case}." + flag, "err",
                      chips=["list studies", "assumptions"], data=data)
     plan = Plan("fluid", targets, st)
+    if "mesh" in opts:                 # background cell size of the flow box (walls are refined from it)
+        from opencae.engine.cmd_mesh import apply_mesh
+        apply_mesh(ctx, st, opts["mesh"])
+    ad = adapt_settings(ctx, opts)
 
     def work(job):
-        solve_plan(ctx, plan, job, str(opts.get("force", "")).lower() in ("yes", "true", "1"))
+        force = str(opts.get("force", "")).lower() in ("yes", "true", "1")
+        if ad:
+            adapt_solve(ctx, plan, job, ad, force)
+        else:
+            solve_plan(ctx, plan, job, force)
         return plan.result.get("ok")
 
     def finish(job):
@@ -644,10 +947,17 @@ def run_fluid(ctx, targets: list, opts: dict) -> Reply:
         note_conditional(st, live2)
         n = study_numbers(ctx, st)
         txt = f"{st.name} solved with {n.get('solver')}: {numbers_text(n)}."
+        dfeat = next((f for f in ctx.project.geometry.features
+                      if f.kind == "enclosure" and f.id in st.analysis_body_ids()), None)
+        if dfeat is not None:
+            txt += f" Domain: {_domain_text(dfeat)}."
         if live2:
             txt += f" Conditional result, {conditional_label(live2)}."
+        t = adapt_table(plan)
+        if t is not None:
+            txt += f" Adaptive meshing: {plan.result['adapt']['status']}."
         return Reply(txt + flag, "ok", chips=[f"show velocity on {label}", "show pressure", "report"],
-                     data={**data, **n})
+                     table=t, data={**data, **n, **({"adapt": plan.result["adapt"]} if t is not None else {})})
 
     return ctx.run(f"fluid on {label}", work, finish, kind="fluid", study=st.name)
 
@@ -689,30 +999,11 @@ def _set_flow_model(ctx, a, text: str):
 @setter("flow direction")
 def _set_flow_direction(ctx, a, text: str):
     """The flow box depends on the direction, so the domain and its study are built again."""
-    p, s = ctx.project, ctx.session
-    st = p.study_by_id(a.data.get("study") or "")
+    st = ctx.project.study_by_id(a.data.get("study") or "")
     d = R.direction_label(R.direction(text))
     if st is None or d.startswith("("):
         raise CommandError("The flow direction must be +x, -x, +y, -y, +z or -z (and the flow study must exist).")
-    dom = st.analysis_body_ids()[0]
-    feat = next((f for f in p.geometry.features if f.id == dom and f.kind == "enclosure"), None)
-    inlet = next((x for x in st.loads if x.kind == "velocity_inlet"), None)
-    if feat is None or inlet is None:
-        raise CommandError("The flow domain of this study was changed by hand; set the direction there.")
-    ids, speed, an, name = list(feat.params["bodies"]), float(inlet.params["magnitude"]), st.analysis, st.name
-    p.geometry.features = [f for f in p.geometry.features if f.id != feat.id]
-    p.geometry.body_names.pop(feat.id, None)
-    if p.active_study == st.id:
-        s.set_active_study(next(x.id for x in p.studies if x.id != st.id))
-    s.delete_study(st.id)
-    s.regenerate()
-    new = s.create_flow_domain(ids, d, speed, name=name)
-    new.analysis.fluid_name, new.analysis.fluid_density = an.fluid_name, an.fluid_density
-    new.analysis.fluid_viscosity, new.analysis.flow_model = an.fluid_viscosity, an.flow_model
-    for other in ctx.ledger.items:
-        if other.data.get("study") == st.id:
-            other.data["study"] = new.id
-            ctx.ledger.update(other)
+    new = rebuild_flow_domain(ctx, st, axis=d)
     a.data["study"] = new.id
     return d
 
@@ -829,12 +1120,22 @@ def _motion_extras(ctx, st, res) -> dict:
          "Run an analysis on a component or on the whole assembly: structural, thermal, modal, fluid, motion, "
          "kinematics or all. Missing inputs are assumed and listed (a load is never assumed).",
          ["run structural on left finger", "run structural on assembly", "run modal on palm modes=6",
-          "run thermal on palm", "run fluid on assembly speed=5m/s dir=+x", "run motion", "run all on left finger"],
+          "run thermal on palm", "run fluid on assembly speed=5m/s dir=+x", "run thermal on assembly adapt=3 tol=2%",
+          "run motion", "run all on left finger"],
          "Run", heavy=True,
          options={"mesh": "coarse, medium, fine or a size for this run", "modes": "modal: number of modes",
                   "support": "modal: free = analyse unconstrained", "speed": "fluid: inlet speed, e.g. 5m/s",
                   "dir": "fluid: flow direction +x … -z", "fluid": "fluid: air or water",
-                  "model": "fluid: laminar, sst or sa", "force": "yes = solve again even when up to date"},
+                  "model": "fluid: laminar, sst or sa", "force": "yes = solve again even when up to date",
+                  "domain": "fluid: flow box size compact (1x up, 2x down, 0.75x sides), standard (3/6/2) or large (5/10/3)",
+                  "upstream": "fluid: box length before the parts, times the largest part dimension",
+                  "downstream": "fluid: box length behind the parts, times the largest part dimension",
+                  "lateral": "fluid: box clearance to the sides, times the largest part dimension",
+                  "symmetry": "fluid: put this side of the box on the parts' symmetry plane (+y, -z, ...)",
+                  "adapt": "adaptive meshing: up to this many refinement passes (e.g. 3), until the result settles",
+                  "tol": "adapt: change between passes that counts as settled (default 2%)",
+                  "ratio": "adapt: element size factor per pass (default 0.7)",
+                  "max_elements": "adapt: stop refining above this many elements/cells (default 400000)"},
          slots={"analysis": "analysis", "target": "component"})
 def cmd_run(ctx, args, opts):
     analysis = analysis_word(args["analysis"]) if "analysis" in args else "all"

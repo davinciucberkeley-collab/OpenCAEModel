@@ -973,7 +973,7 @@ def make_enclosure(solids: list, p: dict[str, Any]):
         raise GeometryError("Select at least one body to enclose.")
     bb = Bnd_Box()
     for sh in solids:
-        BRepBndLib.Add_s(sh, bb, False)
+        BRepBndLib.AddOptimal_s(sh, bb, False, False)  # tight box: Add_s uses NURBS control points (up to 2x too large)
     lo, hi = _xyz(bb.CornerMin()), _xyz(bb.CornerMax())
     size = float(np.max(hi - lo))
     axis = str(p.get("axis", "+x")).lower()

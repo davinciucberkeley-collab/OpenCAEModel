@@ -592,7 +592,17 @@ def generate_mesh(brep_path, topo: Optional[TopologySignatures] = None, settings
             say(msg)
             n = mesh_linear(hmax) if history[-1][0] != hmax else achieved
         else:
-            mesh_linear(hmax)
+            try:
+                mesh_linear(hmax)
+            except Exception as exc:  # noqa: BLE001 - one retry with the sizing that most often fails turned off
+                if shape != "tet" or not int(settings.curvature_points) or "MeshingError" in type(exc).__name__:
+                    raise
+                msg = (f"Gmsh could not mesh the surfaces with curvature-based sizing ({exc}); meshed again "
+                       "without it (element size {:g} everywhere, curved faces get fewer elements).".format(hmax))
+                log_lines.append("Warning: " + msg)
+                say(msg)
+                gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
+                mesh_linear(hmax)
         if order == 2:
             say("Elevating to second order (curved, geometry-conforming)")
             gmsh.option.setNumber("Mesh.SecondOrderLinear", 0)
