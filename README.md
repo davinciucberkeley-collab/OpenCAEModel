@@ -1,11 +1,11 @@
 # OpenCAE Studio 2.0
 
-## What is new in 2.0
+OpenCAE Studio 2.0 is the current version (it replaces 1.0). Install it in `E:\Calculix\OpenCAE-Studio-2.0` and
+start it with `launch_opencae.bat`. Settings, logs and projects are kept in `%USERPROFILE%\.opencae2` (when a 1.0
+`.opencae` folder is still there, its solver settings are copied once on the first start). A 1.0 project opened and
+saved in 2.0 is kept once as `<name>.v3-backup.ocae`.
 
-2.0 installs beside 1.0 and does not change it: its own folder (`E:\Calculix\OpenCAE-Studio-2.0`), its own launcher
-(`launch_opencae2.bat`), its own settings, logs and projects in `%USERPROFILE%\.opencae2` (the 1.0 solver settings are
-copied once on the first start; nothing in 1.0's `.opencae` folder is written). A 1.0 project saved in 2.0 is kept
-once as `<name>.v3-backup.ocae`, which 1.0 can still open.
+## What is new in 2.0
 
 **One command language** for the console, the command line (`opencae do "<command>"`, `opencae script file.ocmd`) and
 scripts. Press F1 (or the Help button) for every command with examples; click one to put it in the console.
@@ -236,7 +236,7 @@ python -m opencae.app.main --diagnose
 
 1. Start the app (section 2). Click the ribbon tab **Drone**.
 2. Click the **Quad 250** card (or the ribbon button `Quad 250`). A 5-inch quadcopter with typical numbers opens.
-   The example is copied to `%USERPROFILE%\.opencae\projects\quad250`.
+   The example is copied to `%USERPROFILE%\.opencae2\projects\quad250`.
 3. Look at the 3D model on the right and the parameter sheet on the left. Each number shows where it came from
    (estimate, datasheet, measured, user).
 4. Press **Run all** (F5). The progress bar shows each analysis. Mass and propulsion take seconds, structure a
@@ -428,7 +428,7 @@ and the K09-L engineering study. Pick a project and a run:
 If 3D graphics do not start inside the app (some Windows graphics drivers), the 3D tab shows pictures rendered by
 OpenCAE instead, the Motion tab draws a 2-D animation, and the buttons **Open in browser** and **Show in 3D viewer**
 (the app's own 3D view) are always there. The in-app graphics mode is the `webview_graphics` key in
-`%USERPROFILE%\.opencae\settings.json`: `software` (Windows default), `gpu`, or `off`.
+`%USERPROFILE%\.opencae2\settings.json`: `software` (Windows default), `gpu`, or `off`.
 
 ### Help and the command reference
 
@@ -452,7 +452,7 @@ bottom.
 
 Open it with the ribbon button `Console` (Home and Drone pages) or the keys in the shortcut table. Type `help` for
 the list, or `help run` for one command. Tab completes, Up and Down walk the history (kept in
-`%USERPROFILE%\.opencae\console_history.txt`), and pasting several lines runs them one after another. The
+`%USERPROFILE%\.opencae2\console_history.txt`), and pasting several lines runs them one after another. The
 commands work on the project open in Drone mode and use the same engine as the `opencae` command line.
 
 <!-- console-commands -->
@@ -614,7 +614,7 @@ opencae clean projects\my_drone --results
 | `dashboard DIR` | `--port N`, `--no-browser`, `--json` | Serve the dashboard until Ctrl+C |
 | `clean DIR` | `--results`, `--json` | Delete solver scratch (and results with `--results`) |
 | `doctor` | `--json` | Which solvers and libraries are available, and free disk space |
-| `setup [openfoam|mujoco]` | `--yes`, `--json` | Show the solvers; with a name and `--yes`, install and test that open-source solver (OpenFOAM into `~/.opencae/solvers`, on Windows inside WSL; MuJoCo with `python -m pip install mujoco` into the current Python). Without `--yes` it only prints what would be installed (exit 2). |
+| `setup [openfoam|mujoco]` | `--yes`, `--json` | Show the solvers; with a name and `--yes`, install and test that open-source solver (OpenFOAM into `~/.opencae2/solvers`, on Windows inside WSL; MuJoCo with `python -m pip install mujoco` into the current Python). Without `--yes` it only prints what would be installed (exit 2). |
 
 Analysis names for `--only`: `mass`, `propulsion`, `structure`, `cfd`, `flight`. Variant names are 1 to 40 letters,
 digits, `_` or `-`. A `--set` value is read as `true`, `false`, `null`, an integer, a decimal or text.
@@ -652,7 +652,7 @@ readiness gates. Its numbers are edited in the K09-L Design Monitor, not in `dro
   `Home` also has the `K09-L` platform (six connected pages) and the `Monitor` (variants, monitoring, reports).
   Command line equivalents: `opencae-studio --example k09l` and `--example k09l-monitor`.
 * The **design-review website**: double-click `open_website.bat` (built into
-  `%USERPROFILE%\.opencae\k09l_website` the first time) or run `python -m opencae.web.build`. A switch at the top
+  `%USERPROFILE%\.opencae2\k09l_website` the first time) or run `python -m opencae.web.build`. A switch at the top
   left changes between **Revision B** (the current design) and **Revision C** (the recommended one, same hardware
   flown differently: cruise moves to the speed the CFD lift slope supports).
 * Conditionals become passes only through tests: fill `opencae/examples/k09l/measurements_template_revB.csv`
@@ -667,14 +667,14 @@ readiness gates. Its numbers are edited in the K09-L Design Monitor, not in `dro
 
 | Problem | What to do |
 |---|---|
-| **The app closes or says it closed unexpectedly** | The crash log is `%USERPROFILE%\.opencae\logs\crash.log` (the normal log is `opencae.log` next to it). If the last run did not exit cleanly the next start is automatically in **safe mode**: the dashboard opens in your browser and graphics use software rendering. Force it with `--safe`; leave it with the `Leave safe mode` button on the dashboard page. Run `python -m opencae.app.main --diagnose` and send its output with `crash.log` to the developers. |
+| **The app closes or says it closed unexpectedly** | The crash log is `%USERPROFILE%\.opencae2\logs\crash.log` (the normal log is `opencae.log` next to it). If the last run did not exit cleanly the next start is automatically in **safe mode**: the dashboard opens in your browser and graphics use software rendering. Force it with `--safe`; leave it with the `Leave safe mode` button on the dashboard page. Run `python -m opencae.app.main --diagnose` and send its output with `crash.log` to the developers. |
 | **The dashboard is blank or says it opens in your browser** | QtWebEngine is missing or safe mode is on. Press `Open dashboard in browser`, or type `dashboard` in the console, or run `opencae dashboard <folder>`. `python -m opencae doctor` shows whether `qtwebengine` is available. |
-| **No airflow solver installed (a new PC)** | OpenCAE can fetch OpenFOAM for you, only when you ask and only into its own folder (`~/.opencae/solvers`, no administrator rights, no PATH changes). On the Drone page press `Solvers...`, or run `opencae setup` to see what is found and `opencae setup openfoam --yes` (about 1 to 2 GB, OpenFOAM from conda-forge). It is tested with a small real flow before it counts as installed. On Windows OpenFOAM runs inside WSL; if WSL is missing, run `wsl --install -d Ubuntu-24.04` in an administrator PowerShell, restart, then set up again. |
+| **No airflow solver installed (a new PC)** | OpenCAE can fetch OpenFOAM for you, only when you ask and only into its own folder (`~/.opencae2/solvers`, no administrator rights, no PATH changes). On the Drone page press `Solvers...`, or run `opencae setup` to see what is found and `opencae setup openfoam --yes` (about 1 to 2 GB, OpenFOAM from conda-forge). It is tested with a small real flow before it counts as installed. On Windows OpenFOAM runs inside WSL; if WSL is missing, run `wsl --install -d Ubuntu-24.04` in an administrator PowerShell, restart, then set up again. |
 | **Airflow says OpenFOAM was not found** | The airflow uses OpenFOAM only (`analyses.cfd.solver` is `auto` or `openfoam`; an older file that names another solver is read as `openfoam` and the result says so). It needs v2006 or newer. On Windows it runs inside WSL: press `Solvers...` on the Drone page, or install Ubuntu in WSL and OpenFOAM through conda (steps in [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md)). Do not use Ubuntu's own `openfoam` package. Until then the other four analyses still run, and you can switch airflow off with `"analyses": {"cfd": {"enabled": false}}`. |
 | **Structure says CalculiX (`ccx`) was not found** | Set the path in `Tools > Settings` (`Solver settings` button) and press Test Solver, or set `OPENCAE_CCX`. `launch_opencae.bat --doctor` lists what was found. A solver exit code of -1073741515 is a missing DLL, explained in [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md). |
 | **An analysis says "not evaluated"** | Read its card: it names the missing `drone.json` keys. Fill them (with a source), save, run again. |
 | **A run is slow** | Switch airflow to `coarse`, or untick it in `Run…`. Only one heavy solver runs at a time on a machine. |
-| **Disk space** | A run uses about 2 MB. Solver scratch is deleted after each successful run. Remove leftovers with `clean` (console or `opencae clean`); `clean --results` removes all results. The K09-L website is built on demand and can be deleted from `%USERPROFILE%\.opencae\k09l_website`. |
+| **Disk space** | A run uses about 2 MB. Solver scratch is deleted after each successful run. Remove leftovers with `clean` (console or `opencae clean`); `clean --results` removes all results. The K09-L website is built on demand and can be deleted from `%USERPROFILE%\.opencae2\k09l_website`. |
 | **Wrong size or orientation** | Set `geometry.units` (`mm`, `m`, `in`) and `geometry.forward` / `geometry.up` in `drone.json`. |
 
 ---

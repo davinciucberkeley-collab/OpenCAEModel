@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opencae-studio"
-version = "0.2.0"
-description = "OpenCAE Studio - unified open-source CAD, meshing and linear static FEA desktop application"
+version = "2.0.0"
+description = "OpenCAE Studio 2.0 - open-source CAD, meshing, FEA (CalculiX), flow (OpenFOAM), coupled fluid-thermal and motion"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "GPL-3.0-or-later" }

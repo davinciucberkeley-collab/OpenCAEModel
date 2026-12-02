@@ -1,7 +1,7 @@
 @echo off
 rem ===========================================================================
 rem  OpenCAE Studio 2.0 launcher (Windows)
-rem  2.0 keeps its own settings, logs and projects in %USERPROFILE%\.opencae2 (1.0 uses .opencae).
+rem  2.0 keeps its own settings, logs and projects in %USERPROFILE%\.opencae2.
 rem
 rem    launch_opencae.bat [project.ocae]   start the application
 rem    launch_opencae.bat --doctor         check Python, libraries and CalculiX
