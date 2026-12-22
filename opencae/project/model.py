@@ -263,11 +263,11 @@ class MeshSettings:
     smoothing_steps: int = 1
     quality_threshold: float = 0.1  # warn below this quality (gamma for tets, SICN for hexes)
     hex_formulation: str = "enhanced"  # enhanced: C3D8I / C3D20R; standard: C3D8 / C3D20
-    # boundary layers (2-D flow meshes): structured layers on wall edges
+    # boundary layers of flow meshes: OpenFOAM prism layers on the wall faces
     bl_layers: int = 0  # 0 = off
     bl_first: float = 0.0  # first-layer thickness (project length), 0 = automatic
     bl_growth: float = 1.2
-    bl_edges: list = field(default_factory=list)  # CAD edge indices of the flow face that get layers (set by the session)
+    bl_edges: list = field(default_factory=list)  # written by the retired 2-D flow mesher; still in saved projects
     # several bodies: "conformal" = fragmented, shared nodes (bonded); "separate" = each body meshed on its
     # own, connected by tie / contact interactions
     assembly_mesh: str = "conformal"

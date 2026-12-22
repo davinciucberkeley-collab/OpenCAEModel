@@ -29,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
         def progress(msg: str) -> None:
             print(f"PROGRESS: {msg}", flush=True)
 
-        # same code path as in-process meshing: all study bodies (bonded) or a 2-D flow face
+        # same code path as in-process meshing: all study bodies (bonded)
         mesh = Session.run_mesh_job(job, progress)
         mesh.save(Path(job["out"]))
         for line in mesh.log[-40:]:

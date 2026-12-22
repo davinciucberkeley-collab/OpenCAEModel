@@ -508,17 +508,6 @@ class Session:
                 raise ValueError(f"Body '{body.name}' failed the geometry validity check.")
         mdir = self.data_dir / "mesh"
         mdir.mkdir(parents=True, exist_ok=True)
-        a = self.project.analysis
-        if a.analysis_type.startswith("cfd") and a.cfd_dimension == "2d":
-            bid, face = self.flow_face()
-            body = self.bodies[bid]
-            ms = self.project.mesh_settings
-            ms.bl_edges = self.flow_wall_edges() if ms.bl_layers > 0 else []
-            brep = self.kernel.write_face(body, face, mdir / "flow_face_2d.brep")
-            return {"mode": "2d", "face_brep": str(brep), "face": face, "body_id": bid,
-                    "topology": TopologySignatures.from_body(body).to_dict(),
-                    "settings": asdict(self.project.mesh_settings),
-                    "out": str(mdir / f"mesh_job_{self.project.active_study}.npz")}
         parts = []
         for k, body in enumerate(bodies):
             brep = self.kernel.write_native(body, mdir / f"analysis_body_{k}.brep")
@@ -529,19 +518,6 @@ class Session:
         return {"parts": parts, "brep": parts[0]["brep"], "topology": parts[0]["topology"],
                 "settings": asdict(self.project.mesh_settings), "body_id": bodies[0].id,
                 "out": str(mdir / f"mesh_job_{self.project.active_study}.npz")}
-
-    def flow_wall_edges(self) -> list[int]:
-        """2-D flow: edges of the flow face that are no-slip walls (explicit wall conditions or no
-        condition at all) - where boundary layers are generated."""
-        bid, face = self.flow_face()
-        body = self.bodies[bid]
-        edges = set(face_edge_indices(body, face))
-        other = set()
-        for it in self.project.constraints + self.project.loads:
-            if it.suppressed or it.kind == "wall":
-                continue
-            other |= {t.index for t in it.targets if t.kind == "edge" and t.body == bid}
-        return sorted(edges - other)
 
     def flow_wall_faces(self, body_id: str) -> list[int]:
         """3-D flow: faces of the fluid body that are no-slip walls (explicit wall conditions or no
@@ -577,10 +553,6 @@ class Session:
             from opencae.cfd.openfoam.backend import run_mesh
             return run_mesh(job, progress)
         settings = _from_dict(MeshSettings, job["settings"])
-        if job.get("mode") == "2d":
-            from opencae.meshing.mesh2d import generate_mesh_2d
-            return generate_mesh_2d(Path(job["face_brep"]), job["body_id"], int(job["face"]),
-                                    TopologySignatures.from_dict(job["topology"]), settings, progress)
         parts = [MeshPart(p["body_id"], Path(p["brep"]), TopologySignatures.from_dict(p["topology"]))
                  for p in job.get("parts") or [{"body_id": job["body_id"], "brep": job["brep"],
                                                 "topology": job["topology"]}]]

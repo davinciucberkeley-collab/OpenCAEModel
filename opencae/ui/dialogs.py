@@ -443,9 +443,9 @@ def mesh_fields(ms: MeshSettings, bodies, order, us: UnitSystem, auto_size: floa
             Field("assembly_mesh", "Assembly mesh", "choice", ms.assembly_mesh, tooltip=MESH_TIPS.get("assembly", ""),
                   options=[("conformal", "Conformal: touching bodies share nodes (bonded)"),
                            ("separate", "Separate: each body meshed on its own (use interactions)")]),
-            Field("bl_layers", "Boundary layers (2-D flow, 0 = off)", "int", ms.bl_layers, minimum=0, maximum=50,
-                  tooltip="Thin cells along no-slip wall edges of a 2-D flow face (resolve the wall velocity "
-                          "gradient). Not used for 3-D or structural meshes."),
+            Field("bl_layers", "Boundary layers (flow, 0 = off)", "int", ms.bl_layers, minimum=0, maximum=50,
+                  tooltip="Thin cells along the no-slip wall faces of a flow mesh (resolve the wall velocity "
+                          "gradient). Not used for structural meshes."),
             Field("bl_first", "First layer thickness (0 = auto)", "float", ms.bl_first, us.length, minimum=0.0),
             Field("bl_growth", "Layer growth ratio", "float", ms.bl_growth, minimum=1.0, maximum=3.0)]
 
