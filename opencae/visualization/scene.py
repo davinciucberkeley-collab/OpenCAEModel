@@ -93,7 +93,6 @@ def boundary_surface(mesh: FEMesh) -> BoundarySurface:
         cells = mesh.elements
         tris = cells if cells.shape[1] == 3 else cells[:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3)
         owner = np.repeat(np.arange(len(cells)), 1 if cells.shape[1] == 3 else 2)
-        k = cells.shape[1]
         segs = np.unique(np.sort(np.stack([cells, np.roll(cells, -1, axis=1)], axis=2).reshape(-1, 2), axis=1),
                          axis=0)
         pid, local = np.unique(np.concatenate([tris.ravel(), segs.ravel()]), return_inverse=True)

@@ -367,7 +367,7 @@ def grasp_object(ctx, args, opts):
                  chips=["scoop analysis", "grasp check"])
 
 
-def _scoop_case(ctx, opts, need_object=True):
+def _scoop_case(ctx, opts):
     """ScoopCase from the options, the stored settings and labelled defaults."""
     from opencae.grasp.statics import ScoopCase
     cfg = _cfg(ctx)
@@ -460,7 +460,6 @@ def scoop_analysis(ctx, args, opts):
         imgs = ["friction_cone.png", "scoop_sensitivity.png"]
     except Exception as exc:  # noqa: BLE001
         src.append(f"figures failed: {exc}")
-    base = res["rows"][0]
     lines = [f"Scooping {ob.get('name', 'the object')} ({case.m:g} kg, h {case.h * 1e3:g} mm, l {case.l * 1e3:g} mm) "
              f"at alpha {math.degrees(case.alpha):g} deg, phi {math.degrees(case.phi):g} deg, l_c "
              f"{case.lc * 1e3:g} mm, mu_t {case.mu_t:g}, mu_f {case.mu_f:g}: a_s = {res['a_s']:.4f}, b_s = "

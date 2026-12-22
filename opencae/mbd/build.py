@@ -100,7 +100,6 @@ def validate_mbd(project, study) -> list[str]:
     if not any(b.grounded for b in asm.bodies) and not any(j.parent == GROUND for j in asm.joints):
         out.append("nothing is grounded: ground one body (or attach a joint to ground) so that the assembly "
                    "does not float freely")
-    s = 1.0 / get_unit_system(project.unit_system).length_from_si
 
     for b in asm.bodies:
         mp = b.effective_mass()
@@ -241,7 +240,6 @@ def build_model(project, study) -> BuiltModel:
     drivers = {d.joint: d for d in S.drivers}
     motors = {mo.joint: mo for mo in getattr(asm, "motors", []) if asm.joint(mo.joint) is not None}
 
-    child_joint = {j.child: j for j in asm.joints}
     kids: dict[str, list[Joint]] = {}
     for j in asm.joints:
         kids.setdefault(j.parent, []).append(j)

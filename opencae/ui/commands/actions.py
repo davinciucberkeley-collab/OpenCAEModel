@@ -11,7 +11,6 @@ Nothing is faked: when something cannot run, the console says so in one sentence
 """
 from __future__ import annotations
 
-import copy
 import csv
 import logging
 import re
@@ -456,7 +455,7 @@ class Actions:
 
     def _run_studio(self, analysis: str, targets: list, it: Optional[Intent], then: Callable) -> None:
         """Find or create the study, ask for what is missing, then call ``then(study)``."""
-        c, win, s = self.c, self.win, self.session
+        win, s = self.win, self.session
         if self.mode() != "studio":
             self.go_studio()
         ids = self._body_ids(targets)
@@ -592,7 +591,7 @@ class Actions:
 
     def _ask_thermal(self, study, analysis, ids, targets, it, body, then) -> None:
         from opencae.ui.forms import Field
-        c, s = self.c, self.session
+        c = self.c
         opts = self._face_options(body)
         if len(opts) < 2:
             c.reply(f"{body.name} needs two flat faces for a quick thermal set-up. Use the thermal tools in the "
@@ -949,7 +948,6 @@ class Actions:
         self._run_studio(analysis, [ent], None, lambda study: self._start_param_study(it, study, analysis))
 
     def _start_param_study(self, it: Intent, study, analysis: str) -> None:
-        c = self.c
         if not self._need_solver(study):
             return
         if self._busy_reply():
@@ -1334,7 +1332,6 @@ class Actions:
                 return
             div = {"coarse": 10, "medium": 20, "fine": 40}.get(it.level)
             st = s.study
-            before = st.mesh_settings.size_max
             size = 0.0 if it.level == "auto" else round(max(b.size for b in bodies) / div, 4)
 
             def fn():
@@ -1396,7 +1393,6 @@ class ParameterStudy(QObject):
         self.timer.timeout.connect(self._poll)
         self._dirty0 = self.win.dirty
         self._mesh_study, self._size_max0 = None, None
-        self._t_case = 0.0
         self._error = ""
 
     # ---- lifecycle

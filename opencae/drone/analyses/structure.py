@@ -9,7 +9,6 @@ singular: support edges and load points). Material data are never assumed: a mis
 """
 from __future__ import annotations
 
-import math
 import os
 import shutil
 import time
@@ -213,7 +212,6 @@ def build_case(part: T.Part, role: str, spec: dict, ctx_info: dict, wd: Path):
     if role == "wing":
         return _wing_case(nodes, el, tri, surf, cg, ctx_info, size)
     root_is_min = np.linalg.norm(end_a - cg) <= np.linalg.norm(end_b - cg)
-    tip = end_b if root_is_min else end_a
     fixed = surf[(s <= s.min() + FIXED_FRAC * length) if root_is_min else (s >= s.max() - FIXED_FRAC * length)]
     # rotors on this arm: nearest-arm assignment is made by the caller (ctx_info["rotors"] already filtered)
     rot = ctx_info["rotors"]

@@ -60,7 +60,7 @@ from opencae.utilities import crash
 
 OK, WATCH, FAIL, NEV = "ok", "watch", "fail", "nev"
 _RANK = {FAIL: 3, WATCH: 2, NEV: 1, OK: 0}
-SUP, EST, STD = "supplier datasheet", "provisional estimate", "standard"
+SUP, EST = "supplier datasheet", "provisional estimate"
 
 G_MM = 9806.65  # mm/s^2
 N_AERO = 4.0  # flight screening load factor (same as the spar FEA): estimate
@@ -196,8 +196,6 @@ POD_GROUP = ("Pod shell", "Pod hatch", "LiPo", "Battery saddle", "Battery strap"
 WING_SMEAR = ("Elevon", "Hinge tape", "Control horn", "Torque rod", "Fin bearing", "Servo KST", "Servo arm", "Pushrod",
               "Clevis", "Servo doubler", "SHCS M2x16", "Nut M2", "Screw M2x8", "Harness servo", "Servo extension",
               "Harness motor", "Laminating film")
-MOTOR_SET_GROUP = ("Motor tube", "Motor mount", "Motor SunnySky", "Prop APC", "Prop adapter", "Prop locknut", "Washer M5",
-                   "SHCS M3x8", "SHCS M3x16", "Washer M3", "Locknut M3", "Bullet connector")
 _LAND, _FLY = "land", "flight"
 _SUP_FIN = ("Fin clip", "Wing core")  # + the motor tube for the fin itself
 

@@ -339,7 +339,7 @@ def plot_cmd(ctx, args, opts):
                               if quantity == "distance" else
                               " (no tracked point with a single driving joint)." if "advantage" in quantity else "."))
     item = items[0]
-    lines, chips = [], []
+    lines = []
     for s in item["series"]:
         y = [v for v in s["y"] if v is not None]
         lines.append(f"{s['name']}: {min(y):.4g} .. {max(y):.4g} {item['y']['unit']}  {_spark(s['y'])}")

@@ -24,7 +24,6 @@ from dataclasses import dataclass
 
 # ---- the one table of conversion factors for typed quantities (console grammar, Motion dialogs and plots)
 DEG_TO_RAD = math.pi / 180.0
-RAD_TO_DEG = 180.0 / math.pi
 RPM_TO_RAD_S = 2.0 * math.pi / 60.0
 RAD_S_TO_RPM = 60.0 / (2.0 * math.pi)
 DEG_S_TO_RAD_S = DEG_TO_RAD
@@ -87,10 +86,6 @@ class UnitSystem:
     def strain(self) -> str:
         return "-"
 
-    @property
-    def force_per_volume(self) -> str:
-        return f"{self.force}/{self.length}^3"
-
 
 UNIT_SYSTEMS: dict[str, UnitSystem] = {
     "mm-N-s": UnitSystem(
@@ -116,18 +111,6 @@ def get_unit_system(key: str) -> UnitSystem:
         return UNIT_SYSTEMS[key]
     except KeyError as exc:  # pragma: no cover - defensive
         raise ValueError(f"Unknown unit system '{key}'. Valid: {sorted(UNIT_SYSTEMS)}") from exc
-
-
-def check_thermal_consistency(us: UnitSystem) -> bool:
-    """Energy balance must hold without factors: q [flux] = k [cond] * dT/dx [K/length];
-    rho c dT/dt [energy/vol/time] = flux / length; power = flux * area."""
-    L = us.length_from_si
-    ok1 = abs(us.heat_flux_from_si - us.conductivity_from_si / L) < 1e-15
-    ok2 = abs(us.density_from_si * us.specific_heat_from_si - us.heat_flux_from_si / L) < 1e-15
-    ok3 = abs(us.power_from_si - us.heat_flux_from_si * L * L) < 1e-9
-    ok4 = abs(us.heat_gen_from_si - us.heat_flux_from_si / L) < 1e-18
-    ok5 = abs(us.film_from_si - us.heat_flux_from_si) < 1e-15
-    return ok1 and ok2 and ok3 and ok4 and ok5
 
 
 def check_consistency(us: UnitSystem) -> bool:

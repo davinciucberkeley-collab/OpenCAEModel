@@ -21,9 +21,6 @@ from pathlib import Path
 from opencae.boundary_conditions.resolve import ERROR, Issue
 from opencae.physics import register
 
-FLOW_CONSTRAINTS = ("wall", "slip_wall")
-FLOW_LOADS = ("velocity_inlet", "pressure_outlet")
-
 
 @dataclass
 class FlowModel:

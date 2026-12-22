@@ -39,10 +39,6 @@ class PrintSettings:
         """Perimeter shell thickness [mm] = perimeters x line width."""
         return self.perimeters * self.line_width
 
-    @property
-    def top_bottom_thickness(self) -> float:
-        return self.top_bottom_layers * self.layer_height
-
     def validate(self) -> list[str]:
         e = []
         if self.level not in LEVELS:

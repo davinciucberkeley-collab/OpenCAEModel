@@ -19,14 +19,13 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Callable, Optional
 
-from opencae.boundary_conditions.resolve import ERROR, INFO, WARNING, Issue, ResolvedModel, resolve_model
+from opencae.boundary_conditions.resolve import ERROR, WARNING, Issue, ResolvedModel
 from opencae.geometry.kernel import Body, RegenerationResult
 from opencae.geometry.occ_kernel import OccKernel
 from opencae.geometry.references import find_planar_face, make_ref
 from opencae.materials.library import builtin_materials
 from opencae.meshing.gmsh_mesher import MeshPart, TopologySignatures, generate_mesh
 from opencae.meshing.mesh_data import FEMesh
-from opencae.postprocessing.results import ResultSet
 from opencae.project import io as pio
 from opencae.project.model import (ANALYSIS_TYPES, AnalysisSettings, Constraint, Feature, Load, MeshInfo,
                                    MeshSettings, Project, ResultsInfo, Study)
@@ -36,9 +35,6 @@ from opencae.utilities.logging_setup import get_logger
 from opencae.utilities.units import get_unit_system
 
 log = get_logger("session")
-
-WORKFLOW_STAGES = ["Geometry", "Materials", "Mesh", "Physics", "Constraints & Loads", "Validation", "Solve",
-                   "Results", "Report"]
 
 
 def face_edge_indices(body, face_index: int) -> list[int]:

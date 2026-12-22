@@ -13,8 +13,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-FOOTER = "Simulation results plan the tests; they are not flight approval."
-
 
 def home() -> Path:
     """``$OPENCAE_HOME`` or ``~/.opencae`` (the same rule as the rest of the application)."""

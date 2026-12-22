@@ -82,7 +82,7 @@ def _physics(session):
 
 
 def build_report(session, images: Optional[list[Path]] = None, notes: str = "") -> str:
-    from opencae.postprocessing.summary import summary_rows, unit_for
+    from opencae.postprocessing.summary import summary_rows
     from opencae.project.model import ANALYSIS_TYPES
     p = session.project
     st = p.study

@@ -498,10 +498,6 @@ def _flatten(toks: list) -> list:
     return out
 
 
-def summarise_assumptions(assumptions: list) -> str:
-    return conditional_label(assumptions)
-
-
 def note_conditional(study, assumptions: list) -> None:
     """Write (or remove) the conditional line in the study notes, so reports carry it too."""
     lines = [ln for ln in (study.notes or "").splitlines() if not ln.startswith("Conditional result")]

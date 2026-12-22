@@ -14,11 +14,9 @@ Saved surface fields share one mesh: cfd_cp.npz holds points/triangles, the othe
 """
 from __future__ import annotations
 
-import json
 import math
 import os
 import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -448,7 +446,6 @@ def _flow(vol, V: float, alpha: float, dom: dict, bbox_m) -> dict:
     lo, hi = np.asarray(bbox_m[0]), np.asarray(bbox_m[1])
     Lc, L = dom["Lc"], dom["L"]
     ctr = np.asarray(dom["centre"])
-    q = 0.5 * V * V
     crop_lo = np.array([lo[0] - 1.6 * L, lo[1] - 0.4 * Lc, lo[2] - 0.5 * Lc])
     crop_hi = np.array([hi[0] + 0.4 * L, hi[1] + 0.4 * Lc, hi[2] + 0.5 * Lc])
     eps = 1e-4

@@ -593,7 +593,6 @@ def write_dashboard(study: Study, path: Path, renders: bool = True,
         study.select(cur)
     names = {rid: study.variant(rid)["name"] for rid in ids}
     base = study.baseline if study.baseline in ids else ids[0]
-    reqdefs = {r.id: r for r in study.engine.model.requirements}
     metric_req = {r.metric: r for r in study.engine.model.requirements}
 
     # ---- overview cards

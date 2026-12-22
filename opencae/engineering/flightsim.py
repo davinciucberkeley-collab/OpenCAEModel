@@ -878,7 +878,6 @@ class _Controller:
             T = max(F @ (-R[:, 0]), 0.0)
         elif self.mode in ("transition", "back"):
             Rd = self.Rh @ _rot_y(-self.phi)
-            el = math.pi / 2 - self.phi  # nominal nose elevation
             eh = self.h_sp - p[2]
             self.int_h = np.clip(self.int_h + eh * dt, -5, 5)
             az = G["kp_z"] * eh - G["kd_z"] * v[2] + G["ki_z"] * self.int_h
@@ -1103,7 +1102,6 @@ def simulate(model, scenario: Union[str, dict] = "hover", duration: Optional[flo
     soc0 = float(P["soc0"])
     x[I_CHG] = (1 - soc0) * pl.q_usable
     nsteps = int(round(P["duration"] / dt))
-    nlog = nsteps // log_every + 1
     L = {k: [] for k in CHANNELS}
     warnings: list = []
     elev = np.zeros(2)

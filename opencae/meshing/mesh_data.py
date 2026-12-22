@@ -30,7 +30,6 @@ import json
 
 import numpy as np
 
-ELEMENT_TYPES = {"C3D4": 4, "C3D10": 10, "C3D8": 8, "C3D20": 20}
 # Edges (corner pairs) of a tet in CalculiX order; the mid-side node of edge k is node 4+k
 TET_EDGES = np.array([[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]])
 # CalculiX face numbering for tets: F1=1-2-3, F2=1-4-2, F3=2-4-3, F4=3-4-1 (0-based corners)

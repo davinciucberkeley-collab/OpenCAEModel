@@ -27,7 +27,7 @@ from opencae.assembly.model import GROUND, get_mbd
 from opencae.mbd.results import MBDResult, quat_to_matrix
 from opencae.project.model import (AnalysisSettings, Constraint, EntityRef, Load, MaterialAssignment, MeshSettings,
                                    Study)
-from opencae.utilities.units import STANDARD_GRAVITY_SI, get_unit_system
+from opencae.utilities.units import get_unit_system
 
 STATIC_HOLD_NOTE = ("static hold: no inertia; valid only when the component is not accelerating - "
                     "check: max |q̈| at t")

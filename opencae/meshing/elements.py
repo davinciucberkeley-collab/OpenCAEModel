@@ -79,8 +79,7 @@ def planar_areas(nodes: np.ndarray, elements: np.ndarray) -> np.ndarray:
         a += 0.5 * np.linalg.norm(np.cross(X[:, 2] - X[:, 0], X[:, 3] - X[:, 0]), axis=1)
     return a
 
-# CalculiX element variants that share a mesh topology
-CCX_VARIANTS = {"C3D4": ("C3D4",), "C3D10": ("C3D10",), "C3D8": ("C3D8I", "C3D8"), "C3D20": ("C3D20R", "C3D20")}
+# CalculiX element types and variants (C3D8I and C3D20R share the mesh topology of C3D8 and C3D20)
 VARIANT_INFO = {
     "C3D4": "4-node linear tetrahedron (very stiff in bending; use for checks only)",
     "C3D10": "10-node quadratic tetrahedron (recommended general-purpose element)",
@@ -94,10 +93,6 @@ VARIANT_INFO = {
 def solid_type(name: str) -> SolidType:
     base = {"C3D8I": "C3D8", "C3D20R": "C3D20"}.get(name, name)
     return SOLID_TYPES[base]
-
-
-def face_corners(face_elems: np.ndarray) -> int:
-    return 3 if face_elems.shape[1] in (3, 6) else 4
 
 
 # ----------------------------------------------------------------------------- shape functions

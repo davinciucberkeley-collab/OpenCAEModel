@@ -102,18 +102,6 @@ def parse_stages(text: str, effs: str | None = None, first_is_gearhead: bool = T
     return ch
 
 
-def finger_force(input_torque: float, ma_m_per_rad: float) -> float:
-    """Force at a point whose speed is ``ma_m_per_rad`` metres per radian of input (virtual work, no friction)."""
-    return input_torque / ma_m_per_rad if ma_m_per_rad > 0 else math.inf
-
-
-def sea(input_torque_needed: float, k_nm_per_rad: float | None) -> dict | None:
-    """Spring wind-up of a series-elastic actuator to hold a torque."""
-    if not k_nm_per_rad:
-        return None
-    return {"deflection_deg": math.degrees(input_torque_needed / k_nm_per_rad), "k_Nm_per_rad": k_nm_per_rad}
-
-
 def parse_torque(text: str) -> float:
     """'4.4mNm', '0.0044Nm', '4.4 mN m', '0.6 N*m' -> N m."""
     t = str(text).strip().replace(" ", "").replace("·", "").replace("*", "").lower()

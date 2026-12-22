@@ -18,8 +18,6 @@ from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLab
 from opencae.assembly import GROUND, get_mbd
 from opencae.ui import theme
 
-MINUS = "−"
-
 
 def fnum(v: float, sig: int = 4) -> str:
     """Compact number: ``-0.0`` -> ``0``, ``3.0`` -> ``3``, no exponent for ordinary sizes."""
@@ -562,7 +560,7 @@ class PropertiesPanel(QScrollArea):
         self._row(g, "Leader joint", lead.name if lead else "?", "leader")
         self._row(g, "Follower joint", fol.name if fol else "?", "follower")
         self._row(g, "Ratio and sign", f"{ws.ratio_text(c.ratio)}  (follower = ratio × leader)", "ratio")
-        self._row(g, "Transmission", ws.coupling_formula(c, capital=True), "transmission")
+        self._row(g, "Transmission", ws.coupling_formula(c), "transmission")
         self._row(g, "Idealisation", c.note or "Ideal transmission: massless, rigid, no backlash or friction.",
                   "note")
         self._note(lay, "The follower has no motor of its own: the constraint moves it. The effort reported for "
@@ -581,7 +579,7 @@ class PropertiesPanel(QScrollArea):
         self._row(g, "Joint", j.name if j else "?", "joint")
         self._row(g, "Kind", ("Prescribed motion — the joint follows this exactly" if d.prescribed else
                               "Dynamic — the motion is computed"), "kind")
-        self._row(g, "Command", ws.mode_word(d, long=True), "mode")
+        self._row(g, "Command", ws.mode_word(d), "mode")
         self._row(g, "Profile", ws.profile_text(d), "profile")
         self._buttons(lay, [("Edit…", lambda: ws.edit_driver(d.id), ""),
                             ("Delete", lambda: ws.delete_driver(d.id), "")])

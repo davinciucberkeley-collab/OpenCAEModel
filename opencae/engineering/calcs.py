@@ -10,8 +10,8 @@ from typing import Optional
 
 import numpy as np
 
-from opencae.engineering.model import Body, EngineeringModel
-from opencae.engineering.quantities import ANALYTICAL, ESTIMATE, MISSING, REDUCED, SUPPLIER, USER, Q, derived, weakest
+from opencae.engineering.model import EngineeringModel
+from opencae.engineering.quantities import ANALYTICAL, ESTIMATE, MISSING, REDUCED, Q, derived, weakest
 
 MM = 1e-3
 

@@ -1,7 +1,6 @@
 """Tools > Settings: solver configuration with a real 'Test Solver' run."""
 from __future__ import annotations
 
-import html
 from pathlib import Path
 from typing import Optional
 
@@ -10,7 +9,7 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
-from opencae.solver.launcher import discover, solver_dll_dirs
+from opencae.solver.launcher import discover
 from opencae.utilities.settings import get_setting, set_settings
 
 
@@ -205,7 +204,3 @@ class SolverSettingsDialog(QDialog):
                      openfoam_wsl_distro=self.foam_distro.text().strip() or None,
                      openfoam_processes=int(self.foam_np.value()) if self.foam_np.value() > 1 else None)
         self.accept()
-
-
-def report_html(rep) -> str:
-    return "<pre>" + html.escape(rep.summary()) + "</pre>"

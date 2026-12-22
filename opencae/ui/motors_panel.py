@@ -9,7 +9,6 @@ are estimated from the motor's size by the engine, labelled "assumed", and liste
 from __future__ import annotations
 
 import logging
-import math
 from typing import Optional
 
 import numpy as np

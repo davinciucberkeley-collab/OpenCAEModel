@@ -6,7 +6,7 @@ the selection. Results mode: click probes the nodal value.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
@@ -199,13 +199,6 @@ class Viewport(QWidget):
             except Exception:
                 pass
         self._scalar_bar_title = None
-
-    def clear_all(self) -> None:
-        self.stop_animation()
-        for g in list(self._groups):
-            self.clear_group(g)
-        self._pickables.clear()
-        self.plotter.render()
 
     def _register(self, actor, kind: str, body: str, data: pv.PolyData) -> None:
         self._pickables[id(actor)] = _Pickable(kind, body, data)

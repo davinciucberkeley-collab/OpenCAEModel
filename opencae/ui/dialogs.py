@@ -1,11 +1,9 @@
 """Field definitions for creation/edit dialogs and the properties panel."""
 from __future__ import annotations
 
-import numpy as np
+from typing import Optional
 
-from typing import Any, Optional
-
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QTextBrowser, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QTextBrowser, QVBoxLayout
 
 from opencae.geometry.kernel import Body
 from opencae.geometry.occ_kernel import PRIMITIVE_DEFAULTS
@@ -292,7 +290,6 @@ LOAD_NOTES = {
                            "α (T − T_ref) with T_ref from the analysis settings.",
 }
 THERMAL_LOADS = ("heat_flux", "heat_power", "convection", "radiation", "heat_generation")
-STRUCTURAL_LOADS = ("force", "remote_force", "moment", "pressure", "gravity")
 
 INTERACTION_NAMES = {"bonded": "Bonded (tie)", "contact": "Contact"}
 INTERACTION_NOTE = (
