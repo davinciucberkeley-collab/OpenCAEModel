@@ -2,7 +2,6 @@
 validation of complete studies (internal laminar pipe flow against Hagen-Poiseuille with an exact
 momentum balance; external flow past a sphere with wall layers against the standard drag curve)."""
 import os
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,7 +10,7 @@ from opencae.cfd.openfoam.backend import OpenFOAMBackend, parse_check_mesh, pars
 from opencae.cfd.openfoam.case import refinement_level
 from opencae.cfd.openfoam.install import FoamInstall, to_wsl_path, version_number
 from opencae.geometry.references import find_planar_face, make_ref
-from opencae.project.model import Constraint, Feature, Load, MeshRefinement
+from opencae.project.model import Feature, Load, MeshRefinement
 
 
 def test_paths_versions_and_levels():
@@ -95,7 +94,7 @@ def test_laminar_pipe_flow_end_to_end(session, tmp_path):
     momentum-flux factor 4/3)."""
     from opencae.postprocessing.sampling import sample_line
     s = session
-    b = _pipe(s)
+    _pipe(s)
     m = s.generate_mesh()
     assert m.source == "openfoam" and m.meta["check"]["ok"]
     issues, _ = s.validate()

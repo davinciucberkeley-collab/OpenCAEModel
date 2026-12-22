@@ -5,9 +5,9 @@ Rules (never relaxed):
   OpenFOAM from the conda-forge channel);
 * nothing installs unless the user asked for it (a button or a command): importing this module or calling
   :func:`status` downloads and changes nothing;
-* everything goes under ``~/.opencae/solvers/`` (``OPENCAE_HOME`` is honoured); no system folders, no
+* everything goes under ``~/.opencae2/solvers/`` (``OPENCAE_HOME`` is honoured); no system folders, no
   administrator rights, no PATH or system-variable changes;
-* MuJoCo (the multibody engine of Motion studies) is the one exception to "under ~/.opencae/solvers": it is a Python
+* MuJoCo (the multibody engine of Motion studies) is the one exception to "under ~/.opencae2/solvers": it is a Python
   package, so it goes into the CURRENT Python environment (``sys.executable -m pip install mujoco``), and only after
   the user's click or ``--yes``;
 * on success the path is saved in the OpenCAE settings and the solver's own self-test is run, so "installed" means
@@ -24,7 +24,6 @@ import shutil
 import stat
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -323,7 +322,7 @@ def _foam_selftest(env_path: str, distro: str, progress, cancelled) -> tuple:
 
 
 def install_openfoam(progress: Optional[Callable] = None, cancelled: Optional[Callable] = None) -> dict:
-    """OpenFOAM (ESI, conda-forge) into ~/.opencae/solvers/openfoam (Linux) or inside WSL (Windows)."""
+    """OpenFOAM (ESI, conda-forge) into ~/.opencae2/solvers/openfoam (Linux) or inside WSL (Windows)."""
     try:
         if sys.platform == "win32":
             return _install_openfoam_wsl(progress, cancelled)

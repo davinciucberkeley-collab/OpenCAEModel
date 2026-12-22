@@ -306,7 +306,7 @@ See `opencae/examples/build_examples.py` for geometry operations, BCs, loads and
 
 **File → Open tilt-wing VTOL example** (or `launch_opencae.bat --example tiltwing`) opens a solved project
 built from the Tilt-Wing Designer at the paper's default values (Cakir & Kurtulus 2022 configuration). The
-installed copy is never modified: it is copied once to `%USERPROFILE%\.opencae\examples` and opened from there.
+installed copy is never modified: it is copied once to `%USERPROFILE%\.opencae2\examples` and opened from there.
 Switch studies in the model tree; each study's **notes** compare the 3-D result with the designer's simplified
 model, and `report\index.html` in the project folder is an overview with pictures.
 

@@ -13,7 +13,6 @@ from typing import Optional
 
 import numpy as np
 import pyvista as pv
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QProgressBar, QPushButton, QScrollArea, QTextBrowser,
                                QVBoxLayout, QWidget)
 

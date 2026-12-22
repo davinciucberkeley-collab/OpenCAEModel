@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import operator
 
-from opencae.drone import spec as S
 from opencae.drone.templates import default_requirements
 from opencae.drone.types import ERROR, NOT_EVALUATED
 

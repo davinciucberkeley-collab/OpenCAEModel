@@ -1,7 +1,6 @@
 """Orthogonal cutting commands: hand estimate (Merchant) and the 2-D explicit chip-formation simulation."""
 from __future__ import annotations
 
-import math
 import time
 
 from opencae.engine.core import CommandError, Reply, Table, command
@@ -521,7 +520,6 @@ def cutting_mesh(ctx, args, opts):
          "Show everything the cutting simulation will use: parts, materials, geometry, mesh, supports, tool motion, "
          "and what is assumed", ["cutting setup"], GROUP, options=_OPTS, slots={"work": "component", "tool": "component"})
 def cutting_setup(ctx, args, opts):
-    from opencae.cutting import explicit2d as X
     work, tool, s, mat, notes = _setup(ctx, args, opts, for_sim=True)
     h = s.depth / s.elements_per_depth
     rows = [["workpiece", work.name, f"material {mat.name} (Johnson-Cook A {mat.A / 1e6:.0f} MPa, B "

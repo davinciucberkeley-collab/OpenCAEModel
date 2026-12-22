@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import QSettings, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import (QBrush, QColor, QDesktopServices, QDoubleValidator, QFont, QKeySequence, QShortcut,
+from PySide6.QtGui import (QBrush, QColor, QDesktopServices, QFont, QKeySequence, QShortcut,
                            QUndoCommand, QUndoStack)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QDoubleSpinBox, QFileDialog,
                                QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem,
@@ -82,7 +82,6 @@ def web_fallback_reason() -> str:
 EXAMPLES = {"Quad 250 (generic example)": "quad250", "K09-L tailsitter": "k09l"}
 STATUSES = ["estimate", "datasheet", "measured", "user"]
 SKIP_TOP = {"format", "name", "type", "engine", "notes", "description"}
-FOOTER = "Simulation results plan the tests; they are not flight approval."
 CAD_SUFFIXES = (".step", ".stp", ".stl", ".obj")
 RECENT_KEY = "drone/recent"
 MAX_RECENT = 8
@@ -97,7 +96,7 @@ def projects_home() -> Path:
 
 
 def copy_example(key: str) -> Path:
-    """Copy a bundled example to ~/.opencae/projects/<key> once (the package folder is never written to)."""
+    """Copy a bundled example to ~/.opencae2/projects/<key> once (the package folder is never written to)."""
     src, dst = examples_root() / key, projects_home() / key
     if not src.exists():
         raise FileNotFoundError(f"example not found: {src}")

@@ -1,6 +1,5 @@
 """Pieces the Motion mode shares with the rest of the app. None of these needs MuJoCo or a display."""
 import math
-import sys
 from pathlib import Path
 
 import numpy as np

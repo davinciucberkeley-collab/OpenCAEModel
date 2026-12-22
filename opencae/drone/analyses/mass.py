@@ -50,18 +50,19 @@ def run(ctx: RunContext) -> dict:
     shapes = {}
     for p in ac.parts:
         shapes[p.name] = solid_moments(p)
-        g, src = None, None
+        g = None
         for key in (p.name, p.role):
             if key in parts_mass:
                 pa = S.param(spec, f"mass.parts.{key}")
                 if pa is not None and S._is_num(pa.value):
-                    g, src, _ = float(pa.value), f"mass.parts.{key}", used.add(key)
+                    g = float(pa.value)
+                    used.add(key)
                     bases.append(pa.status)
                     break
         if g is None and p.role == "motor":
             pa = S.param(spec, "propulsion.motor.mass_g")
             if pa is not None and S._is_num(pa.value):
-                g, src = float(pa.value), "propulsion.motor.mass_g"
+                g = float(pa.value)
                 bases.append(pa.status)
         if g is None:
             mat = (spec.get("role_materials") or {}).get(p.role)
@@ -70,7 +71,6 @@ def run(ctx: RunContext) -> dict:
                 V, _, _, exact = shapes[p.name]
                 if exact:
                     g = V * 1e-9 * float(rho.value) * 1000.0
-                    src = f"materials.{mat}.density_kg_m3 x volume"
                     bases.append(rho.status)
                 else:
                     notes.append(f"part '{p.name}' is not a closed solid, so its volume is unknown")
@@ -90,7 +90,6 @@ def run(ctx: RunContext) -> dict:
     m_kg = total_g / 1000.0
     # centre of gravity (payload, if any, is not placed anywhere: it is counted in the mass only)
     cg = sum(np.asarray(shapes[n][1]) * g for n, g in masses.items()) / max(sum(masses.values()), 1e-12)
-    cg_m = cg / 1000.0
     I = np.zeros((3, 3))
     for n, g in masses.items():
         m = g / 1000.0

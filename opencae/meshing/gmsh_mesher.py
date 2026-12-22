@@ -28,12 +28,11 @@ from typing import Any, Callable, Optional
 import numpy as np
 
 from opencae.meshing.elements import SOLID_TYPES, SolidType, element_centroid_jacobian_sign
-from opencae.meshing.mesh_data import TET_EDGES, FEMesh
+from opencae.meshing.mesh_data import FEMesh
 from opencae.meshing.quality import element_metrics
 from opencae.project.model import MeshSettings
 from opencae.utilities import crash
 
-GMSH_TO_CCX_TET10 = np.array(SOLID_TYPES["C3D10"].gmsh_to_ccx)
 MAX_TARGET_ITERATIONS = 8
 HEX_LIMITATION = ("All-hexahedral meshing is only possible here for volumes that are topologically hexahedral "
                   "(six four-sided faces: boxes, plates, rectangular beams, and boolean results that keep that "

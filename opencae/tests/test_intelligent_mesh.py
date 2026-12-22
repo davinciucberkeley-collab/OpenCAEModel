@@ -2,7 +2,6 @@
 estimates, budget handling, recorded defeaturing and the automatic convergence loop."""
 import math
 
-import numpy as np
 import pytest
 
 from opencae.geometry.analysis import analyse_body

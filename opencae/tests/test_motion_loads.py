@@ -11,7 +11,6 @@ slightly below (0.0969 mm in test_mbd_transfer.py at 4 elements across h); toler
 """
 from __future__ import annotations
 
-import math
 import shutil
 from pathlib import Path
 
@@ -21,7 +20,6 @@ import pytest
 pytest.importorskip("mujoco", reason="MuJoCo is not installed: motion studies are unavailable")
 
 from opencae.app.session import Session
-from opencae.assembly import get_mbd
 from opencae.assembly import motion_loads as ml
 from opencae.examples.mbd_examples import GRIPPER as G
 from opencae.mbd import run_study
@@ -29,7 +27,6 @@ from opencae.engine.core import Table, match_command
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "projects" / "gripper.ocae"
 L, b, h, p, F = G["L"], G["b"], G["h"], G["p"], G["tip_force_N"]
-HAND = None  # filled from the material (E) in hand_calc()
 
 
 def copy_example(dst):
@@ -101,10 +98,6 @@ def report(plain):
     studies = ml.make_studies(s.project, s, cases)
     table = ml.assembly_report(s.project, s, studies)
     return cases, studies, table
-
-
-def case_of(cases, name):
-    return next(c for c in cases if c["body"]["name"] == name)
 
 
 def load_named(case, needle):

@@ -79,8 +79,8 @@ def main(argv=None) -> int:
 
 
 def finish(st: "ST.Study", rb: dict) -> Path:
-    """Write the bundled study, the revision-B state, reports, the measurement template and the websites (B at
-    website/, the recommended C at website/revC/)."""
+    """Write the bundled study, the revision-B state, reports, the measurement template and the websites (in the
+    user folder: B at k09l_website/, the recommended C at k09l_website/revC/)."""
     st.select(rb["id"])
     MF.write_measurement_template(HERE / "measurements_template_revB.csv", st.engine, variant=rb["name"])
     out = st.save(HERE / "k09l_study.json")
@@ -90,7 +90,7 @@ def finish(st: "ST.Study", rb: dict) -> Path:
     report.write_report(st.engine, HERE / "k09l_revB_readiness.html", None, None)
     ST.write_dashboard(st, HERE / "k09l_dashboard.html", renders=True)
     from opencae.web import build as WB
-    site = WB.build_sites(st, WB.DEFAULT_OUT)  # the design-review website, built into ~/.opencae (not shipped)
+    site = WB.build_sites(st, WB.DEFAULT_OUT)  # the design-review website, built into ~/.opencae2 (not shipped)
     print(f"website: {site}", flush=True)
     return out
 

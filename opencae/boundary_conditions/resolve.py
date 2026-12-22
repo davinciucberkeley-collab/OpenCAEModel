@@ -30,7 +30,7 @@ from opencae.geometry.kernel import Body
 from opencae.geometry.references import resolve_ref
 from opencae.meshing.elements import boundary_faces, nodal_volume_weights as _nvw, surface_integrals
 from opencae.meshing.mesh_data import FEMesh
-from opencae.project.model import Constraint, EntityRef, Load, Project
+from opencae.project.model import EntityRef, Project
 
 ERROR, WARNING, INFO = "error", "warning", "info"
 MODE_NAMES = ["translation X", "translation Y", "translation Z", "rotation about X", "rotation about Y",

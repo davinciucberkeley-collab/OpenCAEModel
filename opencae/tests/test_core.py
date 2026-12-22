@@ -10,12 +10,15 @@ from opencae.postprocessing.results import principal, von_mises
 from opencae.project import io as pio
 from opencae.project.model import Constraint, EntityRef, Feature, Load, Project
 from opencae.solver.calculix.deck import MAX_FIELD, _fmt
-from opencae.utilities.units import UNIT_SYSTEMS, check_consistency, get_unit_system
+from opencae.utilities.units import UNIT_SYSTEMS, get_unit_system
 
 
 @pytest.mark.parametrize("key", list(UNIT_SYSTEMS))
 def test_unit_systems_consistent(key):
-    assert check_consistency(get_unit_system(key))
+    """F = m a: stress*length^2 (force) == density*length^3*accel, and the force unit is N in every system."""
+    us = get_unit_system(key)
+    assert abs(us.stress_from_si * us.length_from_si ** 2 - 1.0) < 1e-12
+    assert abs(us.density_from_si * us.length_from_si ** 3 * us.accel_from_si - 1.0) < 1e-12
 
 
 def test_material_conversion():

@@ -11,8 +11,6 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
-
 from opencae.drone import spec as S
 from opencae.drone.types import (CONDITIONAL, FAIL, OK, WATCH, RunContext, metric, not_evaluated, result)
 

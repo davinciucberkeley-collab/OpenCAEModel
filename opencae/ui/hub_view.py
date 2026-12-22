@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Optional
 
 import numpy as np
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
 from PySide6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout,
                                QWidget)
@@ -38,7 +38,6 @@ from opencae.ui import theme
 log = logging.getLogger("opencae.ui")
 
 SHORTCUT = "Ctrl+Shift+R"
-TABS = ("overview", "3d", "plots", "motion", "audit", "history")
 WEBGL_PROBE = ("(function(){try{var c=document.createElement('canvas');"
                "var g=c.getContext('webgl2')||c.getContext('webgl');"
                "if(!g)return false;var e=g.getExtension('WEBGL_lose_context');if(e)e.loseContext();return true;}"
@@ -94,7 +93,6 @@ def _f32(b64: str, cols: int = 0) -> np.ndarray:
 
 
 def _tri(b64: str):
-    import pyvista as pv
     t = np.frombuffer(base64.b64decode(b64), dtype="<i4").astype(np.int64).reshape(-1, 3)
     return np.hstack([np.full((len(t), 1), 3, dtype=np.int64), t]).ravel()
 

@@ -234,7 +234,7 @@ class Study:
 
     @classmethod
     def open_default(cls) -> "Study":
-        """The user's study (~/.opencae/k09l_study.json); created from the bundled seed the first time."""
+        """The user's study (~/.opencae2/k09l_study.json); created from the bundled seed the first time."""
         if not USER_STUDY.exists():
             USER_STUDY.parent.mkdir(parents=True, exist_ok=True)
             if SEED.exists():
@@ -593,7 +593,6 @@ def write_dashboard(study: Study, path: Path, renders: bool = True,
         study.select(cur)
     names = {rid: study.variant(rid)["name"] for rid in ids}
     base = study.baseline if study.baseline in ids else ids[0]
-    reqdefs = {r.id: r for r in study.engine.model.requirements}
     metric_req = {r.metric: r for r in study.engine.model.requirements}
 
     # ---- overview cards

@@ -211,7 +211,7 @@ def cmd_mesh(ctx, args, opts):
 
 @command("mesh info", "mesh info", "The mesh settings and mesh size of every study.", ["mesh info"], "Mesh")
 def cmd_mesh_info(ctx, args, opts):
-    p, s, us = ctx.project, ctx.session, ctx.units
+    p, us = ctx.project, ctx.units
     rows = []
     for st in p.studies:
         if st.analysis.analysis_type == "mbd":

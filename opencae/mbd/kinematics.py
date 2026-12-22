@@ -423,7 +423,7 @@ def analyse(project, study, result, points: Optional[list] = None, session=None,
 
     paths, speed, accel = {}, {}, {}
     path_len, net, radius, peak = {}, {}, {}, {}
-    arc, aliased, shape, swing, turn = {}, {}, {}, {}, {}
+    arc, aliased, shape, turn = {}, {}, {}, {}
     X_of, V_of = {}, {}
     for p in points:
         pid, body = p["id"], p["body"]
@@ -734,7 +734,6 @@ def explain(rep: dict) -> tuple:
     S: list = []
     T = rep["duration_s"]
     pts = {p["id"]: p for p in rep["points"]}
-    pidx = {p["id"]: i for i, p in enumerate(rep["points"])}
     shown = [p for p in rep["points"] if p["kind"] in ("tip", "user") and p.get("show", True)]
 
     # what drives it
@@ -881,21 +880,6 @@ def explain(rep: dict) -> tuple:
                  + ("." if m["verified"] else ", but its ratings are not datasheet or measured values, so this is not a "
                     "verified result."))
     return S, W.numbers
-
-
-def resolve_source(rep: dict, source: str):
-    """The report value a number of the explanation came from (``source`` is a dotted path; ``limit_span`` is the
-    width of a joint's limit range)."""
-    cur = rep
-    parts = source.split(".")
-    for i, part in enumerate(parts):
-        if part == "limit_span":
-            return cur["limit"][1] - cur["limit"][0]
-        if isinstance(cur, list):
-            cur = cur[int(part)]
-        else:
-            cur = cur[part]
-    return cur
 
 
 # ================================================================================================== storage

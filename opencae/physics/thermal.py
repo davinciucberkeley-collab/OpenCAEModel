@@ -45,7 +45,6 @@ STEFAN_BOLTZMANN = 5.670374419e-8  # W/(m^2 K^4)
 THERMAL_CONSTRAINTS = ("temperature",)
 THERMAL_LOADS = ("heat_flux", "heat_power", "convection", "radiation", "heat_generation", "convection_field")
 ALL_FIXED = "T_ALL_FIXED"
-FACE_ONLY = ("heat_flux", "heat_power", "convection", "radiation")
 
 
 @dataclass
@@ -452,7 +451,6 @@ class ThermalResultSet:
 
 
 def read_thermal(session, job_dir: Path, jobname: str) -> ThermalResultSet:
-    from opencae.solver.calculix.dat import read_dat
     from opencae.solver.calculix.frd import read_frd
     mesh = session.mesh
     us = session.units

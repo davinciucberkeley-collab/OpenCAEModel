@@ -425,7 +425,7 @@ def test_section_plane_and_probe_on_section(app, win):
     assert surf.n_points != full
     w, h = win.viewport.plotter.window_size
     win.viewport.set_view("iso")
-    pk = win.viewport.pick_at(w // 2, h // 2)
+    win.viewport.pick_at(w // 2, h // 2)
     rp.section.setChecked(False)
     pump(app, 0.1)
     assert win.viewport._res_surface.n_points == full

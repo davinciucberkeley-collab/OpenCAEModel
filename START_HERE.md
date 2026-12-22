@@ -27,7 +27,7 @@ The parameter file is described in `docs/DRONE_PROJECTS.md`.
 ## 1. The K09-L design review
 
 In the app: **Drone → K09-L** shows the K09-L design review inside the app. Or double-click
-**`open_website.bat`** (the site is built into `%USERPROFILE%\.opencae\k09l_website` the first time). The
+**`open_website.bat`** (the site is built into `%USERPROFILE%\.opencae2\k09l_website` the first time). The
 switch at the top left changes between **Revision B** (the current design) and **Revision C ★** (the
 recommended one).
 
@@ -80,8 +80,8 @@ other requirement stays **Conditional** until the physical test in the test matr
 | Inspect one variant page by page (geometry, mass, propulsion, flight, approval) | In the Design Monitor, click **Open in platform** |
 | See the contours component by component in the app | Platform page **2 · Engineering Analysis**, tab **Contours** (every aircraft-level and component screening run; quantity, critical region only, mesh, deformed shape, mesh profile) |
 | Turn a conditional requirement into a pass | Do the test, fill `opencae\examples\k09l\measurements_template_revB.csv` (or copy the values from the website's Decisions page), then **Import measurements…** in the Design Monitor. A requirement passes only when every input it needs was measured. |
-| Rebuild the website from the command line | `python -m opencae.web.build` (writes `%USERPROFILE%\.opencae\k09l_website`) |
-| Rebuild the bundled study and website (all solvers, about 2 hours on 2 cores) | `python -m opencae.examples.k09l.build_study` |
+| Rebuild the website from the command line | `python -m opencae.web.build` (writes `%USERPROFILE%\.opencae2\k09l_website`) |
+| Rebuild the bundled study, and the website in your user folder (all solvers, about 2 hours on 2 cores) | `python -m opencae.examples.k09l.build_study` |
 | Run the tests | `python -m pytest opencae/tests -q` |
 
 ## 4. Where things are
@@ -95,7 +95,7 @@ other requirement stays **Conditional** until the physical test in the test matr
 | `opencae/engineering/revision_b.py` | Design revision B: changes B1 to B6 and why each was made |
 | `opencae/web/` | Website builder (`build.py`) and page templates |
 | `opencae/ui/platform/` | Desktop UI: the six-page platform and the Design Monitor |
-| `opencae/examples/k09l/` | Bundled K09-L data, the study file, the contour fields and the built website |
+| `opencae/examples/k09l/` | Bundled K09-L data, the study file and the contour fields. The website is not shipped; it is built into `%USERPROFILE%\.opencae2\k09l_website` |
 | `docs/K09L_PLATFORM.md` | Full engineering record: audit, architecture, decisions, test results |
 
 ## 5. Current status

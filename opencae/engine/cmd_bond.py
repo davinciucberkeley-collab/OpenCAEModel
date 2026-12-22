@@ -294,7 +294,6 @@ def cmd_bond(ctx, args, opts):
     ctx.session.set_active_study(st.id)
     groups = bond_groups(ctx.project, [t.id for t in R_targets(ctx)])
     big = max((len(g) for g in groups), default=0)
-    loose = [ctx.session.bodies[g[0]].name for g in groups if len(g) == 1 and g[0] in ids]
     text = (f"{len(rows)} bond(s) in study '{st.name}' (now active). The largest group of bonded parts has {big} "
             f"part(s).")
     alone = [ctx.session.bodies[g[0]].name for g in groups if len(g) == 1]

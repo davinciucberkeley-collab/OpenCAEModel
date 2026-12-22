@@ -60,16 +60,6 @@ def _is_made(m: EngineeringModel, c: Component) -> bool:
     return p != "Purchase" and not is_fastener(c)
 
 
-def classification_notes(m: EngineeringModel) -> list[dict]:
-    """Components whose model process string was corrected here (for the process-plan review)."""
-    out = []
-    for c in m.active_components():
-        p, mat, prov = process_of(m, c)
-        if prov != "model":
-            out.append({"component": c.key, "model_process": c.process, "process": p, "reason": prov})
-    return out
-
-
 # --------------------------------------------------------------------------- geometry of a part
 
 def _part_geometry(m: EngineeringModel, c: Component) -> dict:
@@ -104,7 +94,6 @@ def _part_geometry(m: EngineeringModel, c: Component) -> dict:
 # --------------------------------------------------------------------------- FDM guidance
 
 FDM_RATE_CM3_H = (10.0, 15.0)  # effective deposition rate, PETG 0.4 mm nozzle, 0.2 mm layers (basis)
-TPU_RATE_CM3_H = (4.0, 7.0)
 
 
 def _fdm_guidance(f: str) -> dict:

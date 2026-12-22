@@ -317,7 +317,6 @@ def test_hub_view_degrades_cleanly_when_the_backend_is_missing(win, monkeypatch,
 
 
 def test_hub_opens_current_drone_project_with_pid_and_tab(win, fake_hub, tmp_path, monkeypatch, app):
-    from PySide6.QtCore import QUrl
     from PySide6.QtGui import QDesktopServices
     proj = _drone_dir(tmp_path)
     ws = win.drone_workspace()

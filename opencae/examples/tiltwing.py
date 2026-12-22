@@ -38,7 +38,6 @@ from opencae.project.model import Constraint, Load, Material, MaterialAssignment
 
 DEFAULT_OUT = Path(__file__).parent / "projects"
 NAME = "tiltwing_vtol"
-G0 = 9.80665
 DESIGNER_URL = "https://claude.ai/artifact/PQmwyLZZRQxfzAyzwcWGxL"
 PAPER = ("Cakir & Kurtulus, 'Design and aerodynamic analysis of a VTOL tilt-wing UAV', Turk J Elec Eng & Comp "
          "Sci 30 (2022) 767-784, doi:10.3906/elk-2105-59")
@@ -209,11 +208,6 @@ def solve(s: Session, log) -> object:
     return out
 
 
-def nodal_max(rs, key, mask=None):
-    v = rs.quantity(key)
-    return float(np.max(v if mask is None else v[mask]))
-
-
 # --------------------------------------------------------------------------- build
 def build(out_dir: Path, run_cfd: bool = True, run_fea: bool = True, log=print) -> Session:
     d = designer()
@@ -304,7 +298,6 @@ def build(out_dir: Path, run_cfd: bool = True, run_fea: bool = True, log=print) 
                               name=f"Rotor station {yr} mm: thrust and inertia"))
         st.loads = loads
         st.notes = f"Designer load case: {b['desc']}."
-    hover = first
     # ---------------------------------------------------------------- 5 modes with wing and motor masses
     seg_vol = [B[b].volume for b in seg_ids]
     seg_mats, ring_mat, mass_info = modal_materials(d, mats, seg_vol, B[ring_ids[0]].volume)
@@ -450,7 +443,6 @@ CFD_GROUPS = ("Wing", "Tail", "Nacelles", "Spar stubs", "Fuselage")
 def classify_airframe_faces(body, g: dict) -> dict[str, list[int]]:
     """Faces of the flow domain that belong to the airframe, grouped by part (by position)."""
     tw = math.tan(math.radians(g["sweep"]))
-    hb = g["span"] / 2
     L_w, L_t = 0.55 * g["cr"] + 100.0, 0.55 * g["crh"] + 60.0
     nac = []
     for z in g["rotor_z"]:
@@ -664,7 +656,6 @@ def evaluate(s: Session, log=print) -> dict:
         s_mid = float(szz[np.argmax(np.abs(szz))])
         At = math.pi / 4 * (sp["sparD"] ** 2 - (sp["sparD"] - 2 * sp["sparT"]) ** 2)
         Ar = math.pi / 4 * ((sp["sparD"] + 10) ** 2 - sp["sparD"] ** 2)
-        mats = {m.name: m for m in s.project.materials}
         cfm = next(m for m in s.project.materials if m.name.startswith("CF tube"))
         alm = next(m for m in s.project.materials if m.name.startswith("Al 6061"))
         Et, Er = cfm.orthotropic["E3"] / 1e6, alm.youngs_modulus / 1e6

@@ -36,10 +36,9 @@ from OCP.IFSelect import IFSelect_RetDone
 from OCP.IGESControl import IGESControl_Reader, IGESControl_Writer
 from OCP.Interface import Interface_Static
 from OCP.RWStl import RWStl
-from OCP.ShapeFix import ShapeFix_Shape, ShapeFix_Solid
+from OCP.ShapeFix import ShapeFix_Solid
 from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
 from OCP.STEPControl import STEPControl_AsIs, STEPControl_Reader, STEPControl_Writer
-from OCP.StlAPI import StlAPI_Writer
 from OCP.TopAbs import (TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID,
                         TopAbs_VERTEX)
 from OCP.TopLoc import TopLoc_Location
@@ -53,8 +52,6 @@ from opencae.project.model import Feature
 from opencae.utilities.logging_setup import get_logger
 
 log = get_logger("geometry.occ")
-
-PRIMITIVES = ("box", "cylinder", "sphere", "cone", "plate", "beam", "cantilever_beam")
 
 # default parameters for each primitive (lengths in project length units)
 PRIMITIVE_DEFAULTS: dict[str, dict[str, Any]] = {
@@ -417,7 +414,6 @@ def step_solid_names(path: Path, shape) -> list:
         return None
 
     def walk(lab, inherited: Optional[str], loc):
-        from OCP.TopLoc import TopLoc_Location
         nm = name_of(lab) or inherited
         ref = TDF_Label()
         if st.IsReference_s(lab) and st.GetReferredShape_s(lab, ref):
@@ -872,19 +868,6 @@ class OccKernel:
             raise GeometryError(f"Could not write {path}")
         return path
 
-    def write_face(self, body: Body, face_index: int, path: Path) -> Path:
-        """Write one face of a body as a B-rep (2-D flow meshing of a planar section)."""
-        path = Path(path).with_suffix(".brep")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if body.shape is None:
-            raise GeometryError("Body has no exact geometry (tessellated).")
-        faces = faces_of(body.shape)
-        if not 0 <= face_index < len(faces):
-            raise GeometryError(f"Face {face_index + 1} does not exist on '{body.name}'.")
-        if not BRepTools.Write_s(faces[face_index], str(path)):
-            raise GeometryError(f"Could not write {path}")
-        return path
-
     def export(self, bodies: list[Body], path: Path, fmt: str, length_unit: str = "mm") -> None:
         path = Path(path)
         fmt = fmt.lower()
@@ -1088,23 +1071,6 @@ def inner_offset_volume(body: Body, thickness: float) -> float:
     if not (0.0 <= v < full):
         raise GeometryError(f"inward offset of {thickness:g} gave an invalid volume")
     return v
-
-
-def face_adjacency(shape) -> dict[int, set[int]]:
-    """Face index -> indices of faces sharing an edge (index order of faces_of / MapShapes)."""
-    from opencae.geometry._occ import IndexedDataMapShapeList
-    fmap = index_map(shape, TopAbs_FACE)
-    emap = IndexedDataMapShapeList()
-    TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, emap)
-    adj: dict[int, set[int]] = {i: set() for i in range(fmap.Extent())}
-    for i in range(1, emap.Extent() + 1):
-        fl = [fmap.FindIndex(f) - 1 for f in emap.FindFromIndex(i)]
-        fl = [x for x in fl if x >= 0]
-        for a in fl:
-            for b in fl:
-                if a != b:
-                    adj[a].add(b)
-    return adj
 
 
 def _face_normal_at_edge(face, edge) -> Optional[tuple[np.ndarray, np.ndarray]]:

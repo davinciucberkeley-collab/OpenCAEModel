@@ -21,7 +21,7 @@ from typing import Optional
 from opencae.engineering import calcs
 from opencae.engineering import catalog as C
 from opencae.engineering.graph import CURRENT, Engine
-from opencae.engineering.quantities import ANALYTICAL, ESTIMATE, MISSING, REDUCED, SIMULATION, SUPPLIER, TEST, \
+from opencae.engineering.quantities import ANALYTICAL, SIMULATION, SUPPLIER, TEST, \
     USER, Q
 
 PASS, FAIL, COND, NOT_EV = "PASS", "FAIL", "CONDITIONAL / REVIEW REQUIRED", "NOT EVALUATED"

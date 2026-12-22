@@ -2,7 +2,6 @@
 materials in CalculiX, temperature-dependent data, effective FDM properties, invalidation."""
 import copy
 
-import numpy as np
 import pytest
 
 from opencae.materials import database as db

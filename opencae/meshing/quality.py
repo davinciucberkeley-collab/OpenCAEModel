@@ -56,8 +56,3 @@ def element_metrics(nodes: np.ndarray, elements: np.ndarray, element_type: str) 
     ar = np.where(np.isfinite(ar), ar, np.inf)
     return {"volume": vol, "aspect_ratio": ar, "edge_min": edges.min(axis=1), "edge_max": edges.max(axis=1),
             "size": edges.mean(axis=1)}
-
-
-def tet_metrics(nodes: np.ndarray, elements: np.ndarray) -> dict[str, np.ndarray]:
-    """Backward-compatible wrapper."""
-    return element_metrics(nodes, elements, "C3D10" if elements.shape[1] == 10 else "C3D4")

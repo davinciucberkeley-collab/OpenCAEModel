@@ -1216,7 +1216,7 @@ class AssemblyWorkspace(QWidget):
         self.mark_changed(scene=True)
         self.select("assembly", "")
 
-    def mode_word(self, d, long: bool = False) -> str:
+    def mode_word(self, d) -> str:
         j = self.assembly.joint(d.joint)
         prism = j is not None and j.kind == "prismatic"
         if d.mode == "effort":
@@ -1244,13 +1244,12 @@ class AssemblyWorkspace(QWidget):
                     "then held")
         return f"table of {len(p.table or [])} points (t, value in {u})"
 
-    def coupling_formula(self, c, capital: bool = False) -> str:
+    def coupling_formula(self, c) -> str:
         asm = self.assembly
         lj, fj = asm.joint(c.leader), asm.joint(c.follower)
         ln = asm.body(lj.child).name if lj and asm.body(lj.child) else (lj.name if lj else "?")
         fn = asm.body(fj.child).name if fj and asm.body(fj.child) else (fj.name if fj else "?")
-        txt = f"{fn} = {self.ratio_text(c.ratio)} × {ln[:1].lower() + ln[1:]}"
-        return txt if capital else txt[:1].lower() + txt[1:] if False else txt
+        return f"{fn} = {self.ratio_text(c.ratio)} × {ln[:1].lower() + ln[1:]}"
 
     @staticmethod
     def ratio_text(r: float) -> str:

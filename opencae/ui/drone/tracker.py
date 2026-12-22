@@ -344,7 +344,6 @@ class RunTracker:
         ext = self._ext()
         if ext is None:
             return
-        from opencae.ui.jobs import registry as R
         reg = ext.reg
         job = self._job
         if job is not None and job.active and run_id and getattr(job, "_run_id", None) not in (None, run_id) and running:

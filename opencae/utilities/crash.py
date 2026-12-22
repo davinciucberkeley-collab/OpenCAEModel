@@ -9,7 +9,7 @@
   the embedded dashboard (QtWebEngine) is not used (the 3D view keeps hardware OpenGL).
 
 Public helpers for the UI: ``safe_mode()``, ``web_view_allowed()``, ``last_crash_report()``,
-``clear_safe_mode()``.  ``<home>`` is ``$OPENCAE_HOME`` or ``~/.opencae``.
+``clear_safe_mode()``.  ``<home>`` is ``$OPENCAE_HOME`` or ``~/.opencae2``.
 """
 from __future__ import annotations
 
@@ -468,7 +468,7 @@ def gmsh_initialize(**kwargs) -> None:
 def webview_graphics() -> str:
     """How the embedded web view draws: ``software`` (Chromium's software WebGL), ``gpu`` (Chromium's own default)
     or ``off`` (no WebGL: pages show their image fallback). The ``webview_graphics`` key of settings.json
-    (~/.opencae/settings.json) decides; ``OPENCAE_WEBVIEW_GRAPHICS`` overrides it for one run. Unset: ``software`` on
+    (~/.opencae2/settings.json) decides; ``OPENCAE_WEBVIEW_GRAPHICS`` overrides it for one run. Unset: ``software`` on
     Windows (the GPU path lost its Direct3D device inside the OpenGL window), otherwise ``gpu``."""
     value = os.environ.get("OPENCAE_WEBVIEW_GRAPHICS")
     if not value:

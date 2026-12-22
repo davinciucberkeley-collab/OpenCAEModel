@@ -8,9 +8,7 @@ import numpy as np
 import pytest
 
 from opencae.engineering import approval as AP
-from opencae.engineering import calcs
 from opencae.engineering.graph import CURRENT, STALE, Engine
-from opencae.engineering.model import EngineeringModel
 from opencae.engineering.quantities import ESTIMATE, MISSING, Q, derived
 
 MOTOR_TUBE = "Motor tube CF 16x13.08x380 — DragonPlate FDPT.625*.515*24"
@@ -144,7 +142,6 @@ def test_C_selected_component_analysis(tmp_path):
 
 # --------------------------------------------------------------------------- Test D
 def test_D_virtual_flight_hover_telemetry_consistent():
-    from opencae.engineering import flightsim as FS
     from opencae.engineering import services
     e = Engine()
     sim = services.run_flight(e, "hover", duration=6.0)

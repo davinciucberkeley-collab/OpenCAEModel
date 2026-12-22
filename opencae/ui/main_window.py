@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import sys
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -27,11 +26,10 @@ from opencae.boundary_conditions.resolve import ERROR, Issue
 from opencae.geometry.references import make_ref
 from opencae.materials.library import EXAMPLE_WARNING, custom_material
 from opencae.meshing.mesh_data import FEMesh
-from opencae.postprocessing.results import QUANTITIES
 from opencae.project import io as pio
 from opencae.project.model import Constraint, Feature, Load, MeshRefinement
 from opencae.project.undo import UndoStack
-from opencae.solver.calculix.runner import INSTALL_HELP, analyse_output, write_solver_log
+from opencae.solver.calculix.runner import INSTALL_HELP, write_solver_log
 from opencae.ui import dialogs as D
 from opencae.ui import theme
 from opencae.ui.forms import Field, ParamDialog
@@ -1446,7 +1444,7 @@ class MainWindow(QMainWindow):
         self._embed(self._k09l)
 
     def cmd_k09l_monitor(self) -> None:
-        """Open the K09-L Design Monitor (the user's study in ~/.opencae, seeded from the bundled study)."""
+        """Open the K09-L Design Monitor (the user's study in ~/.opencae2, seeded from the bundled study)."""
         from opencae.ui.platform.monitor import MonitorWindow
         if getattr(self, "_k09l_monitor", None) is None:
             self._k09l_monitor = MonitorWindow()
@@ -1454,7 +1452,7 @@ class MainWindow(QMainWindow):
 
     def cmd_example_tiltwing(self) -> None:
         """Open the solved tilt-wing VTOL example. The bundled copy stays untouched: it is copied once into
-        the user's OpenCAE folder (~/.opencae/examples) and opened from there."""
+        the user's OpenCAE folder (~/.opencae2/examples) and opened from there."""
         from opencae.examples.tiltwing import example_copy
         if not self._confirm_discard():
             return
@@ -2542,14 +2540,11 @@ class MainWindow(QMainWindow):
         except ValueError:
             QMessageBox.warning(self, "Mesh convergence", "Enter numbers separated by commas.")
             return
-        from opencae.app.main import worker_command
-        from opencae.project import io as pio
         self.start_convergence_job({"sizes": sizes})
 
     def start_convergence_job(self, payload: dict) -> None:
         """Run a convergence study (fixed sizes, or ``auto=True`` with monitors) in a worker process."""
         from opencae.app.main import worker_command
-        from opencae.project import io as pio
         s = self.session
         work = s.data_dir / "convergence"
         work.mkdir(parents=True, exist_ok=True)

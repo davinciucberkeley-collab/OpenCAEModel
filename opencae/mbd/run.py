@@ -25,11 +25,11 @@ from typing import Callable, Optional
 
 import numpy as np
 
-from opencae.assembly.model import PRESCRIBED_MODES, get_mbd
+from opencae.assembly.model import PRESCRIBED_MODES
 from opencae.mbd import backend
 from opencae.mbd.backend import MBDCancelled, MBDModelError
 from opencae.mbd.build import COUPLING_ACCURACY_NOTE, BuiltModel, build_model
-from opencae.mbd.results import MBDResult, quat_to_matrix
+from opencae.mbd.results import MBDResult
 
 ASSUMPTIONS = (
     "Rigid bodies; joints are ideal (no clearance, no friction beyond the stated damping).",

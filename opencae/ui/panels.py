@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import html
 import logging
-from typing import Any, Optional
+from typing import Optional
 
 import numpy as np
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QTextCursor
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox,
-                               QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QToolButton,
+                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSlider, QSpinBox,
+                               QTableWidget, QTableWidgetItem, QTextBrowser, QToolButton,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from opencae.ui import theme

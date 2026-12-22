@@ -84,7 +84,6 @@ def find_pins(shapes: dict, names: dict, tol: float) -> list:
             for ca, cb in sorted(found, key=lambda f: min(f[0]["radius"], f[1]["radius"])):
                 if any(_line_distance(o, d, ca["origin"]) <= tol for o, d, _ in axes):
                     continue
-                zmid = 0.5 * (max(ca["lo"], cb["lo"]) + min(ca["hi"], cb["hi"]))
                 axes.append((ca["origin"], ca["axis"], (ca, cb)))
             for o, d, (ca, cb) in axes:
                 pins.append({"a": a, "b": b, "point": o, "axis": d, "radius": min(ca["radius"], cb["radius"]),

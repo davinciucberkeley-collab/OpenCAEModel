@@ -155,7 +155,6 @@ def airframe_half(d: dict | None = None):
     tspar = _cyl((g["xt"], g["yt"], -1.0), (0, 0, 1), 8.0, 0.3 * g["df"] + 1.0)  # r 8 mm, 0.6 d_f
     parts = [fus, wing, tail, spar, tspar]
     tw = np.tan(np.radians(g["sweep"]))
-    hb = g["span"] / 2
     for z in g["rotor_z"]:  # wing rotors: nacelle length 0.55 c_r + 0.1 m, radius 28 mm, spinner end 0.45 L ahead of LE
         L = 0.55 * g["cr"] + 100.0
         parts.append(_nacelle(g["xLEroot"] + z * tw - 0.45 * L, g["yw"], z, L, 28.0))

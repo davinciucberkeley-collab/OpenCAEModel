@@ -30,7 +30,7 @@ def test_mesh_valid_and_mapped(cantilever, order):
 
 
 def test_curved_geometry_second_order_valid(session):
-    f = session.add_feature(Feature("primitive", {"shape": "cylinder", "radius": 10, "height": 30}))
+    session.add_feature(Feature("primitive", {"shape": "cylinder", "radius": 10, "height": 30}))
     session.project.mesh_settings.size_max = 4
     m = session.generate_mesh()
     assert m.stats()["invalid_elements"] == 0 and not m.unmapped_faces

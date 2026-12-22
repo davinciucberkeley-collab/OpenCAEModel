@@ -170,7 +170,7 @@ N_STRIP = 10
 J_ROTOR = 1.4e-4
 ETA_ESC = 0.95
 R_TH, C_TH = 2.5, 45.0
-CL0, CM0, A_STALL, M_BLEND, TAU_ELEVON, CMQ = 0.05, 0.01, math.radians(12.0), 50.0, 0.45, -1.0
+CL0, CM0, A_STALL, M_BLEND, TAU_ELEVON = 0.05, 0.01, math.radians(12.0), 50.0, 0.45
 K_GROUND, C_GROUND, MU_GROUND, V_EPS = 2.0e4, 60.0, 0.6, 0.05
 ELEVON_RATE = math.radians(300.0)
 
@@ -878,7 +878,6 @@ class _Controller:
             T = max(F @ (-R[:, 0]), 0.0)
         elif self.mode in ("transition", "back"):
             Rd = self.Rh @ _rot_y(-self.phi)
-            el = math.pi / 2 - self.phi  # nominal nose elevation
             eh = self.h_sp - p[2]
             self.int_h = np.clip(self.int_h + eh * dt, -5, 5)
             az = G["kp_z"] * eh - G["kd_z"] * v[2] + G["ki_z"] * self.int_h
@@ -922,13 +921,6 @@ def _mix(pl: _Plant, T, M, Tmax):
         c = pl.Binv[:, 0]
         Tv = Tv + max(-Tv / c) * c
     return np.clip(Tv, 0.0, Tmax)
-
-
-def mixer_matrix(model) -> dict:
-    """The hover/forward-flight mixer of the current configuration: rows [T_tot, M_x, M_y, M_z] (body),
-    columns motors in joint-name order (M1..M4), plus motor positions about the CG and spin signs."""
-    pl = _Plant(model, dict(COMMON))
-    return {"B": pl.B, "motors": pl.motor_names, "r": pl.r_mot, "spin": pl.spin, "k_Q": pl.kQ}
 
 
 # --------------------------------------------------------------------------- result
@@ -1103,7 +1095,6 @@ def simulate(model, scenario: Union[str, dict] = "hover", duration: Optional[flo
     soc0 = float(P["soc0"])
     x[I_CHG] = (1 - soc0) * pl.q_usable
     nsteps = int(round(P["duration"] / dt))
-    nlog = nsteps // log_every + 1
     L = {k: [] for k in CHANNELS}
     warnings: list = []
     elev = np.zeros(2)

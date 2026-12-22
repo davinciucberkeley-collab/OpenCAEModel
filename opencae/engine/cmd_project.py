@@ -1,8 +1,6 @@
 """Project commands: help, new, open, save, examples, import."""
 from __future__ import annotations
 
-from pathlib import Path
-
 from opencae.engine import resolve as R
 from opencae.engine.core import CommandError, Reply, Table, command
 from opencae.engine.engine import resolve_path

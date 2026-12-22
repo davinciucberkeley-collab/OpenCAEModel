@@ -14,11 +14,10 @@ line, chip, choice and button action goes to ``Engine.execute``; a line the engi
 """
 from __future__ import annotations
 
-import html
 import logging
 import os
 import sys
-from typing import Callable, Optional
+from typing import Optional
 
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, QUrl
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy
@@ -193,27 +192,6 @@ class Console2(QObject):
             return self._is_drone_project(" ".join(words[1:]))
         return False
 
-    def _needs_load_form(self, words: list) -> bool:
-        """A structural/thermal run of one component that has no load yet: the 1.0 console's inline form asks for
-        the load (with sensible fields) before anything runs, which is friendlier than a bare question."""
-        try:
-            from opencae.engine import resolve as R
-            tail = words[3:] if len(words) > 3 and words[2].lower() == "on" else []
-            if not tail:
-                return False
-            ts = R.resolve_targets(self.win.session, " ".join(tail), ("component",))
-            if len(ts) != 1:
-                return False
-            kind = words[1].lower()
-            for st in self.win.session.project.studies:
-                if st.analysis.analysis_type != kind or ts[0].id not in (st.analysis_body_ids() or [ts[0].id]):
-                    continue
-                if [x for x in st.loads if not getattr(x, "suppressed", False)]:
-                    return False
-            return True
-        except Exception:  # noqa: BLE001 - any doubt: the engine handles it
-            return False
-
     @staticmethod
     def _is_drone_project(name: str) -> bool:
         from pathlib import Path
@@ -281,8 +259,6 @@ class Console2(QObject):
             self.console.say("A run is still going; wait for it (or type stop) before changing the model.", "warn")
             return Reply("A run is still going.", "warn")
         return self.dispatch(line)
-
-    run_did = did
 
     def present(self, rep: Reply) -> None:
         self.last_reply = rep

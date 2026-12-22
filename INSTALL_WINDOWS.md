@@ -10,7 +10,7 @@ these two environments and no system setting is changed.
 * Windows 10 or 11 (64-bit), about 4 GB of free disk space, an internet connection for the installation.
 * A graphics driver with OpenGL 3.2 or newer (any recent Intel, AMD or NVIDIA driver). Over Remote Desktop or in
   a virtual machine the 3D views may not work; everything else does.
-* The application zip, e.g. `OpenCAE-Studio-0.1.0-k09l-monitor.zip`.
+* The OpenCAE Studio 2.0 application zip.
 
 ## 1. Install Miniforge (skip if `Miniforge Prompt` is already in the Start menu)
 
@@ -45,7 +45,7 @@ DLL folders first (no `PATH` change; this avoids the `-1073741515` "DLL not foun
 ## 4. Unpack the application
 
 Unzip the application zip to a folder of your choice, e.g. `E:\Calculix\`, giving
-`E:\Calculix\OpenCAE-Studio-0.1.0\` with `launch_opencae.bat`, `opencae\`, `docs\` inside. Avoid folders
+`E:\Calculix\OpenCAE-Studio-2.0\` with `launch_opencae.bat`, `opencae\`, `docs\` inside. Avoid folders
 synchronised by OneDrive.
 
 ## 5. Check the installation
@@ -100,7 +100,7 @@ launch_opencae.bat --example k09l-revB       :: platform with design revision B 
 launch_opencae.bat --example k09l-monitor    :: Design Monitor: variants, monitoring, dashboard report
 ```
 
-The first start of the Design Monitor creates your study `%USERPROFILE%\.opencae\k09l_study.json` from the
+The first start of the Design Monitor creates your study `%USERPROFILE%\.opencae2\k09l_study.json` from the
 bundled one (revisions A, B and variant C, all analyses current). Check: all three variants show `⚙5/5`, and
 **Run analyses** on a new variant finishes in about 1.5 minutes. To bring your own variants from another PC,
 copy that file to the same place on the new PC (or use **Open study…**).
@@ -122,7 +122,7 @@ drone airflow analysis works.
 
 ```bat
 conda activate qt_test
-cd /d E:\Calculix\OpenCAE-Studio-0.1.0
+cd /d E:\Calculix\OpenCAE-Studio-2.0
 python -m pytest -q                                          :: about 10 minutes
 python -m opencae.examples.run_validation --quick            :: benchmarks, about 2 minutes
 ```
@@ -133,11 +133,11 @@ The tests that need OpenFOAM are skipped when OpenFOAM is not set up.
 
 | Symptom | What to do |
 |---|---|
-| `conda.bat not found` / `environment not found` | Set `OPENCAE_CONDA_ROOT` / `OPENCAE_GUI_ENV` as in step 4 |
-| Doctor: `FAIL <library>` | `conda activate qt_test` and `pip install` that library (versions in step 1) |
-| Doctor: no ccx executable | Step 2, or set the path to `ccx.exe` in Tools → Settings |
+| `conda.bat not found` / `environment not found` | Set `OPENCAE_CONDA_ROOT` / `OPENCAE_GUI_ENV` as in step 5 |
+| Doctor: `FAIL <library>` | `conda activate qt_test` and `pip install` that library (versions in step 2) |
+| Doctor: no ccx executable | Step 3, or set the path to `ccx.exe` in Tools → Settings |
 | Solver exit code `-1073741515` | Run `--doctor`: it lists the missing DLL and the folder it looked in. Send that output |
 | Design Monitor: "3D view unavailable" | No OpenGL 3.2 (remote desktop / VM / old driver): update the graphics driver or run locally; the rest works |
-| Application closes unexpectedly | Log: `%USERPROFILE%\.opencae\logs\opencae.log`. Each solve also writes `solver.log` in its job folder |
+| Application closes unexpectedly | Log: `%USERPROFILE%\.opencae2\logs\opencae.log`. Each solve also writes `solver.log` in its job folder |
 
 More detail: `docs\WINDOWS_SETUP.md`, `docs\USER_GUIDE.md`, `docs\CFD.md`, `docs\VALIDATION.md`.

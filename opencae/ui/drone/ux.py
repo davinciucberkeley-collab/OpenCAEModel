@@ -579,7 +579,6 @@ def install(main_window):
         return main_window._drone
 
     def act(name, text, short, tip, slot, ico):
-        from opencae.ui.icons import icon
         a = main_window._act(name, text, lambda: slot(), ico, "", tip)
         a.setIconText(short)
         return a

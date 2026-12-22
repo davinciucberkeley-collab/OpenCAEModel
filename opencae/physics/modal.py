@@ -22,7 +22,6 @@ from opencae.solver.calculix.deck import _fmt, section_blocks, write_mesh_block
 
 MODE_QUANTITIES = {k: Quantity(k, QUANTITIES[k].label.replace("Displacement", "Mode shape"), "mode_shape",
                                "nodal", QUANTITIES[k].func) for k in ("U_mag", "U_x", "U_y", "U_z")}
-DIRS = ("X", "Y", "Z", "RX", "RY", "RZ")
 
 
 class ModalResultSet(ResultSet):

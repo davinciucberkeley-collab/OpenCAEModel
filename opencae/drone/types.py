@@ -44,9 +44,6 @@ class Param:
     status: str = ESTIMATE
     source: str = ""
 
-    def as_dict(self) -> dict:
-        return {"value": self.value, "unit": self.unit, "status": self.status, "source": self.source}
-
 
 @dataclass
 class Part:

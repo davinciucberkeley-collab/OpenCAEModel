@@ -120,7 +120,7 @@ def _tet_mesh(model: EngineeringModel, bodies, size: float, workdir: Path):
     return nodes[used], remap[el]
 
 
-def _write_stl(model: EngineeringModel, bodies, path: Path, scale: float = 1.0, clip_y0: bool = False) -> None:
+def _write_stl(model: EngineeringModel, bodies, path: Path, scale: float = 1.0) -> None:
     with open(path, "w") as fh:
         fh.write("solid part\n")
         for b in bodies:

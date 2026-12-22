@@ -8,7 +8,6 @@ not added it yet.
 import gc
 import math
 import os
-import shutil
 import time
 from pathlib import Path
 
@@ -24,7 +23,6 @@ from PySide6.QtWidgets import QApplication, QLabel, QMessageBox  # noqa: E402
 from opencae.assembly import get_mbd  # noqa: E402
 from opencae.examples.mbd_examples import GRIPPER as G  # noqa: E402
 from opencae.mbd import pose_transforms  # noqa: E402
-from opencae.ui import theme  # noqa: E402
 from opencae.ui.theme import apply_theme  # noqa: E402
 
 pytestmark = pytest.mark.gui
@@ -168,7 +166,7 @@ def test_main_window_extension_list_installs_the_page(app, tmp_path, monkeypatch
 def test_open_gripper_example_fills_the_tree(app, win, gripper):
     ws = gripper
     assert win.stack.currentWidget() is ws
-    # the example is copied to ~/.opencae/projects first (here OPENCAE_HOME), the package folder is untouched
+    # the example is copied to ~/.opencae2/projects first (here OPENCAE_HOME), the package folder is untouched
     assert (Path(os.environ["OPENCAE_HOME"]) / "projects" / "gripper" / "gripper.ocae").exists()
     assert ws.project is win.session.project  # shared project state, no copy
     t = ws.tree
@@ -480,7 +478,6 @@ def test_study_settings_dialog_edits_gravity_and_times(app, gripper):
 def test_run_through_progress_monitor_playback_readout_and_plots(app, win, gripper, tmp_path):
     ws = gripper
     pump(app, 0.2)
-    reg = win.extensions["opencae.ui.jobs"].reg
     job = run_and_wait(app, ws)
     assert job.kind == "motion" and "A" in job.title
     assert job.state == "done"

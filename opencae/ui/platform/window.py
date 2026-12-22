@@ -13,7 +13,6 @@ from __future__ import annotations
 import html
 import json
 import math
-import tempfile
 import traceback
 from pathlib import Path
 from typing import Callable, Optional
@@ -21,11 +20,11 @@ from typing import Callable, Optional
 import numpy as np
 import pyvista as pv
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QAction, QBrush, QColor, QFont, QKeySequence, QPen
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-                               QDoubleSpinBox, QFileDialog, QFormLayout, QGraphicsScene, QGraphicsView,
-                               QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
+from PySide6.QtGui import QAction, QBrush, QColor, QKeySequence, QPen
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDoubleSpinBox,
+                               QFileDialog, QFormLayout, QGraphicsScene, QGraphicsView,
+                               QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
+                               QListWidget, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
                                QSlider, QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTextBrowser,
                                QToolBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 from pyvistaqt import QtInteractor

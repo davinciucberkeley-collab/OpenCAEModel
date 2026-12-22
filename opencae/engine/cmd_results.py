@@ -33,10 +33,6 @@ def _field_word(text: str) -> str:
     return ""
 
 
-def _solved(ctx, st) -> bool:
-    return bool(st.results.completed)
-
-
 def _studies_of(ctx, text: str) -> list:
     """Studies named by ``text``: a study name, or a component (every study that analyses it)."""
     p = ctx.project

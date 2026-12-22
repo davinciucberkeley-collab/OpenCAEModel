@@ -96,7 +96,7 @@ OPERATING_LIMITS = [
     "Transition at a safe height (30 m in the simulations) until test flights confirm the model.",
 ]
 
-# transition robustness cases run for the revision-B review (6-DOF model, see transition_robustness)
+# transition robustness cases run for the revision-B review (6-DOF model, see revision_c.robustness_reference)
 _G = lambda d, a=4.0: dict(amplitude=a, duration=1.5, start=3.0, direction=d)  # noqa: E731
 ROBUSTNESS_CASES = {
     "nominal": {}, "battery 20 % charge": dict(soc0=0.2), "battery 50 % + side gust 4 m/s": dict(soc0=0.5, gust=_G((0, 1, 0))),
@@ -105,34 +105,6 @@ ROBUSTNESS_CASES = {
     "vertical gust 2 m/s": dict(gust=_G((0, 0, 1), 2.0)), "payload 0.3 kg": dict(payload=0.3),
     "steady headwind 4 m/s": dict(wind=(-4.0, 0, 0)), "motor M2 at 85 %": dict(motor_failure=dict(motor=2, factor=0.85, time=3.0)),
 }
-
-
-def _robust_case(args):
-    rev, name = args
-    import numpy as np
-    from opencae.engineering import flightsim as FS
-    e = Engine()
-    if rev == "B":
-        apply(e)
-    s = FS.simulate(e.model, "transition_forward", dt=0.004, **ROBUSTNESS_CASES[name])
-    o = s.meta.get("outcome", {})
-    alt0 = float(s.pos[0, 2])
-    im = np.asarray(s.motor_current)
-    dt = np.diff(s.t, prepend=s.t[0])
-    imax = e.model.option("motor").q("imax").value
-    return {"revision": rev, "case": name, "converged": bool(o.get("transition_converged")),
-            "altitude_loss": round(alt0 - float(s.pos[:, 2].min()), 2),
-            "ground_contact": bool(float(s.pos[:, 2].min()) < 0.5),
-            "time_above_motor_rating_s": round(float(((im > imax).any(1) * dt).sum()), 2),
-            "saturation_warnings": sum("saturated" in w for _, w in s.warnings)}
-
-
-def transition_robustness(workers: int = 4) -> list[dict]:
-    """The forward transition of revisions A and B under the off-nominal cases (reduced-order evidence)."""
-    from concurrent.futures import ProcessPoolExecutor
-    jobs = [(r, n) for r in ("A", "B") for n in ROBUSTNESS_CASES]
-    with ProcessPoolExecutor(workers) as ex:
-        return list(ex.map(_robust_case, jobs))
 
 
 def order_count(model) -> int:

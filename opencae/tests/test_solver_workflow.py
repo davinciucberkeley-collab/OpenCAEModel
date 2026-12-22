@@ -16,7 +16,7 @@ pytestmark = pytest.mark.solver
 
 
 def _axial_bar(session: Session, order=2, L=100.0, a=10.0, F=5000.0):
-    f = session.add_feature(Feature("primitive", {"shape": "box", "dx": L, "dy": a, "dz": a}))
+    session.add_feature(Feature("primitive", {"shape": "box", "dx": L, "dy": a, "dz": a}))
     b = session.analysis_body()
     session.project.assign_material(b.id, "mat_steel")
     x0 = find_planar_face(b, [-1, 0, 0], [0, 0, 0])
@@ -81,7 +81,7 @@ def test_cantilever_against_beam_theory_and_equilibrium(cantilever, tmp_path):
 
 
 def test_gravity_and_pressure_equilibrium(session):
-    f = session.add_feature(Feature("primitive", {"shape": "box", "dx": 50, "dy": 20, "dz": 10}))
+    session.add_feature(Feature("primitive", {"shape": "box", "dx": 50, "dy": 20, "dz": 10}))
     b = session.analysis_body()
     session.project.assign_material(b.id, "mat_al6061")
     bottom = find_planar_face(b, [0, 0, -1], [0, 0, 0])
@@ -109,7 +109,6 @@ def test_gravity_and_pressure_equilibrium(session):
 def test_under_constrained_model_is_blocked(cantilever):
     s = cantilever
     s.generate_mesh()
-    b = s.analysis_body()
     fix = s.project.constraints[0].targets[0]
     s.project.constraints = [Constraint("displacement", [fix], {"ux": 0.0, "uy": None, "uz": None}, name="x only")]
     out, issues = s.run_solver()

@@ -211,7 +211,6 @@ def simulate(mass, inertia, cg_mm, rotors, thrust_max_n, kq_ratio, g=G_DEFAULT, 
     kick = int(round(T_KICK / dt))
     every = max(1, steps // MAX_SAMPLES)
     ts, ps, ats, ms = [], [], [], []
-    tilt_max = 0.0
     tilt_hist = np.zeros(steps)
     perr = np.zeros(steps)
     cmd_max = 0.0

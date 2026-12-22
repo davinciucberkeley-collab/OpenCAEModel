@@ -27,7 +27,7 @@ from opencae.assembly.model import GROUND, get_mbd
 from opencae.mbd.results import MBDResult, quat_to_matrix
 from opencae.project.model import (AnalysisSettings, Constraint, EntityRef, Load, MaterialAssignment, MeshSettings,
                                    Study)
-from opencae.utilities.units import STANDARD_GRAVITY_SI, get_unit_system
+from opencae.utilities.units import get_unit_system
 
 STATIC_HOLD_NOTE = ("static hold: no inertia; valid only when the component is not accelerating - "
                     "check: max |q̈| at t")
@@ -67,11 +67,6 @@ class TransferRecord:
             return None
         names = set(cls.__dataclass_fields__)
         return cls(**{k: v for k, v in d.items() if k in names})
-
-
-def get_transfer(study) -> Optional[TransferRecord]:
-    """The transfer record of a study (``None`` if it was not made by :func:`make_static_hold_study`)."""
-    return TransferRecord.from_dict(getattr(study, "transfer", None))
 
 
 def _vec(v) -> np.ndarray:

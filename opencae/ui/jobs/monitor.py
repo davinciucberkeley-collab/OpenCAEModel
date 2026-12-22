@@ -8,16 +8,14 @@ from __future__ import annotations
 
 import html
 import logging
-import sys
-import threading
 import time
 from pathlib import Path
 from typing import Callable, Optional
 
 from PySide6.QtCore import QObject, QRectF, Qt, QThread, QTimer, Signal, Slot
-from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen
+from PySide6.QtGui import QColor, QFontMetrics, QPainter
 from PySide6.QtWidgets import (QCheckBox, QDockWidget, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
-                               QSizePolicy, QTextEdit, QToolButton, QVBoxLayout, QWidget)
+                               QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
 from opencae.ui import theme
 from opencae.ui.jobs import registry as R
@@ -737,10 +735,6 @@ class JobMonitor(QWidget):
             self.now_label.setText("")
         self.now_label.setVisible(bool(act))
 
-    def tick_now(self) -> None:
-        """Test helper: run one animation/elapsed tick."""
-        self._tick()
-
     # -- focus
     def focus_job(self, job_id: str) -> None:
         self._dismissed.discard(job_id)
@@ -749,10 +743,6 @@ class JobMonitor(QWidget):
         if c is not None:
             c.toggle(True)
             QTimer.singleShot(0, lambda c=c: self.scroll.ensureWidgetVisible(c))
-
-
-def _counts_from(reg: JobRegistry) -> dict:
-    return reg.counts()
 
 
 # ------------------------------------------------------------------------------------------------ the extension
@@ -1093,7 +1083,7 @@ class JobsExtension(QObject):
 
     def _ev_refused(self, kind: str, reason: str, stage: str = R.S_VALIDATE) -> None:
         """The run could not even start (model errors, solver missing): keep a readable failed job."""
-        mw, s = self.mw, self.mw.session
+        s = self.mw.session
         key, name, dd = self.studio_key()
         self.reg.register_project(key, name, dd, activate=True)
         study, at = s.study.name, s.project.analysis.analysis_type

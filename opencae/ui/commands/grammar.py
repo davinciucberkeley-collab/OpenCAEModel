@@ -870,8 +870,6 @@ def complete(text: str, ctx: Optional[Context] = None, limit: int = 8) -> list:
     verb = VERB_WORDS.get(first, first)
     rest = words[1:]
     names_c = [e.name for e in ctx.components]
-    head = " ".join(words) + (" " if trailing else "")
-    base = text[: len(text) - len(words[-1])] if not trailing else text
     if verb == "run":
         low = [w.lower() for w in rest]
         pi = next((i for i, w in enumerate(low) if w in PREPOSITIONS), -1)

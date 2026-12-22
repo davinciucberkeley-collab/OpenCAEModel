@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from opencae.app.session import Session
-from opencae.assembly import (GROUND, AppliedLoad, Assembly, Component, Coupling, Driver, Joint, MassProps,
+from opencae.assembly import (AppliedLoad, Assembly, Component, Coupling, Driver, Joint, MassProps,
                               MBDSettings, Profile, RigidBody, ThrustModel, get_mbd, set_mbd)
 from opencae.assembly.massprops import compute_massprops, missing_density, update_body_masses
 from opencae.project import io as pio

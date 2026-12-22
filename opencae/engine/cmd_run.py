@@ -350,10 +350,6 @@ def numbers_text(n: dict) -> str:
     return ", ".join(parts)
 
 
-def _assumption_ids(ctx, study) -> list:
-    return [a.id for a in ctx.conditional(study)]
-
-
 def _columns(ctx, analysis: str) -> list:
     us = ctx.units
     if analysis == "modal":
@@ -893,8 +889,6 @@ def _make_flow_study(ctx, targets: list, opts: dict, label: str):
                 "length_m": L}
 
 
-FLOW_PHYSICS_OPTS = ("solver", "viscosity", "inviscid", "energy", "temperature", "pressure", "wall_temperature",
-                     "cp", "k", "time", "flow_iterations")
 _VISC_UNITS = {"pa.s": 1.0, "pas": 1.0, "pa*s": 1.0, "pa·s": 1.0, "ns/m2": 1.0, "mpa.s": 1e-3, "mpas": 1e-3,
                "cp": 1e-3, "kg/ms": 1.0, "kg/m.s": 1.0}
 

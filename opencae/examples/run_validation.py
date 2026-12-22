@@ -21,7 +21,6 @@ from pathlib import Path
 import numpy as np
 
 from opencae.app.session import Session
-from opencae.boundary_conditions.resolve import resolve_model
 from opencae.geometry.references import find_planar_face, make_ref
 from opencae.postprocessing.results import equilibrium_check
 from opencae.postprocessing.theory import CANTILEVER_ASSUMPTIONS, axial_bar, cantilever_tip

@@ -2,25 +2,40 @@
 
 ```
 opencae/
-  app/            session.py (Qt-free application core), main.py (entry point)
+  cli.py          the `opencae` command line
+  app/            session.py (Qt-free application core), main.py (entry point), doctor.py (environment check)
   ui/             main_window.py (commands), viewport.py, model_tree.py, panels.py, dialogs.py, forms.py,
-                  theme.py, icons.py (QPainter-drawn icons)
+                  theme.py, icons.py (QPainter-drawn icons), and one package per mode or dock: assembly/, commands/,
+                  console2/, drone/, jobs/, platform/ (K09-L)
   geometry/       kernel.py (kernel-neutral interface + data classes), occ_kernel.py (OpenCascade backend),
-                  references.py (topology reference validation), _occ.py (OCP 7/8 compatibility)
-  meshing/        mesh_data.py (FEMesh), gmsh_mesher.py, quality.py, worker.py (out-of-process mesher)
-  materials/      library.py (database, unit conversion)
+                  references.py (topology reference validation), analysis.py (geometry measurements for
+                  meshing), _occ.py (OCP 7/8 compatibility)
+  meshing/        mesh_data.py (FEMesh), elements.py, gmsh_mesher.py, intelligent.py (mesh plans), simplify.py (defeaturing),
+                  quality.py, worker.py (out-of-process mesher)
+  materials/      library.py (built-in and user materials, unit conversion), database.py (sourced material data)
+  manufacturing/  print_settings.py, effective.py (properties of 3D-printed parts)
   boundary_conditions/ resolve.py (CAD -> mesh mapping of loads/BCs, model validation)
   physics/        analysis plug-ins: structural.py (static, thermal stress), thermal.py (steady/transient),
-                  modal.py (modal, linear buckling), cfd.py (incompressible flow, OpenFOAM)
+                  modal.py (modal, linear buckling), cfd.py (incompressible flow, OpenFOAM),
+                  mbd.py (assembly motion)
   solver/         launcher.py (isolated solver processes, DLL checks), base.py (CalculiX backend),
                   runner_generic.py, calculix/{deck,runner,frd,dat,selftest}.py
   cfd/            openfoam/ (OpenFOAM backend: install discovery, case writing, meshing, self-test), results.py
   postprocessing/ results.py (ResultSet), summary.py, sampling.py (field transfer, line plots),
                   convergence.py (mesh convergence worker), theory.py, report.py
   visualization/  scene.py (PyVista datasets, no Qt)
+  assembly/       components, rigid bodies, joints, couplings, drivers and loads
+  mbd/            motion solver (MuJoCo): build, run, results, kinematics
+  grasp/          gripper linkages, grasp statics and drive chains
+  cutting/        orthogonal metal cutting: hand estimate and chip-formation solver
+  drone/          drone projects (`drone.json` + CAD) and their analyses
+  engineering/    the K09-L engineering model, calculations and study
+  engine/         command engine behind the console, the CLI and agents
+  hub/            Results Hub: stored results of every project
+  web/            local dashboard server and the K09-L website builder
   project/        model.py (data model), io.py (versioned JSON), undo.py
-  utilities/      units.py, logging_setup.py
-  examples/       run_validation.py, build_examples.py, projects/
+  utilities/      units.py, settings.py, logging_setup.py, crash.py (crash log, safe mode), qt_guard.py, threads.py
+  examples/       run_validation.py, build_examples.py, projects/, drones/, k09l/
   tests/          pytest suite (unit, integration, solver, GUI)
 ```
 
@@ -86,7 +101,8 @@ Project (pure data, JSON)            Session (no Qt)                    UI (Qt)
 * **Flow**: the study bodies are the fluid. For external flow `Feature(kind="enclosure")` builds box − parts
   without consuming the parts. The fluid is meshed by OpenFOAM itself (blockMesh +
   snappyHexMesh from the study's faces and mesh controls) and the cell fields are mapped to a display mesh. The 2-D planar
-  mode (`meshing.mesh2d`, cells `F2D3`/`F2D4`) has no OpenFOAM equivalent yet and is reported as not available.
+  mode is not available with OpenFOAM yet and is reported as such; the cell types `F2D3`/`F2D4` remain so that saved
+  2-D meshes still open.
 * **Assemblies**: `MeshSettings.assembly_mesh = "separate"` meshes each body on its own and merges the meshes
   with node offsets (`gmsh_mesher._mesh_parts_separately`). `Study.interactions` (`project.model.Interaction`:
   kind bonded/contact, master/slave face refs, friction, stiffness) are mapped to element faces in
@@ -95,66 +111,18 @@ Project (pure data, JSON)            Session (no Qt)                    UI (Qt)
   components connected by interactions (union-find). `geometry.occ_kernel.touching_faces` finds candidate face
   pairs (read-only).
 
-## Engineering platform layer (0.3): six managers
+## Material, manufacturing and mesh managers (0.3)
 
-Version 0.3 adds an engineering layer on top of the 0.2 core. It does not replace any 0.2 module: every manager
-produces ordinary project data (studies, materials, mesh settings, loads), and everything is then solved by the
-existing physics plug-ins and solver backends. The managers are Qt-free packages driven by `Session`, so tests,
-scripts and the GUI use the same code.
+Version 0.3 added these modules on top of the 0.2 core. They are Qt-free and produce ordinary project data
+(materials, mesh settings, geometry features), which the existing physics plug-ins and solver backends then use.
+Parts of the 0.3 plan that are not built are listed in [ROADMAP.md](ROADMAP.md).
 
-```
-                       ┌──────────────── Smart Analysis Wizard (assistant/) ────────────────┐
- engineering question  │ plan: which studies, which conditions, which mesh preset, budget    │
- + component + flight  └──┬──────────────┬───────────────┬───────────────┬──────────────────┘
- condition + material     │              │               │               │
-                 Flight Physics   Material &        Intelligent      Wind-Tunnel
-                 Manager          Manufacturing     Mesh Manager     Validation Manager
-                 (flight/)        (materials/,      (meshing/        (validation/)
-                                  manufacturing/)   intelligent.py)
-                    │ air props,      │ effective        │ sizes from     │ tunnel domain,
-                    │ relative wind   │ E/ν/ρ, ortho,    │ geometry,      │ imported tests,
-                    │                 │ regions, DfAM    │ convergence    │ comparison
-                    ▼                 ▼                  ▼                ▼
-            Studies (project.model) → physics plug-ins → CalculiX / OpenFOAM backends
-                    │                                                     │
-                    └──── coupling/ (CFD wall pressure → FEA loads) ◄──────┘
-                                         │
-                         Unified Engineering Dashboard (ui/dashboard.py)
-            Flight performance · Structural health · Manufacturing · Experimental validation
-```
-
-| Manager | Package | Responsibility | Inputs it never invents |
-|---|---|---|---|
-| **Flight Physics Manager** | `opencae/flight/` | ISA atmosphere (with measured overrides); `FlightCondition` (altitude, airspeed, wind, attitude, flight-path angle, rates, mass, rotor rpm) → air-relative velocity in body axes, angle of attack, sideslip, dynamic pressure, Reynolds number; presets per flight phase; mission profiles; flight-condition sweeps; cheap screening models | vehicle mass, drag area, rotor data |
-| **Material & Manufacturing Manager** | `opencae/materials/`, `opencae/manufacturing/` | editable database (categories, isotropic / orthotropic / temperature-dependent data, source and uncertainty per value); FDM print settings; effective properties at level 1 (isotropic), level 2 (orthotropic, print axes) and level 3 (shell / infill regions); design-for-AM checks; variant comparison | measured strengths, material data without a source (always labelled) |
-| **Intelligent Mesh Manager** | `opencae/meshing/intelligent.py`, `simplify.py` | geometry analysis (size, local thickness, curvature, holes, small edges, gaps); presets *Quick / Balanced / Validation* whose sizes come from the geometry and the physics (stress raisers, wall layers); automated convergence loop with stopping rules and resource limits; optional, recorded and reversible defeaturing | — |
-| **CFD backends** | `opencae/cfd/openfoam/` | OpenFOAM (Linux, or WSL on Windows): case writing, snappyHexMesh boundary-layer meshing in 3-D, running, monitoring, reading | — |
-| **Wind-Tunnel Validation Manager** | `opencae/validation/` | tunnel specification and tunnel-mode flow domain (test section, walls, mount, blockage); experiment import (CSV, Excel, text, manual) with column/unit mapping, calibration offsets and axis transforms; simulation-vs-experiment metrics; validation records | any measured value |
-| **Smart Analysis Wizard + Engineering Assistant** | `opencae/assistant/` | turn (component, question, condition, material, budget) into a staged plan of studies; rule-based checks; disclosed defaults; recorded retries; resource estimates | mounting conditions, loads, strengths, wall thicknesses |
-| **Unified Engineering Dashboard** | `ui/dashboard.py` over `postprocessing/records.py` | four linked views; every number links to model, material, settings, flight condition and dataset | — |
-
-### Result provenance
-
-Every reported engineering number is stored as a `Record` (`postprocessing/records.py`) with a status that the
-dashboard and reports show:
-
-| Status | Meaning |
-|---|---|
-| `screening` | cheap model (e.g. drag area × dynamic pressure), for ranking flight points only |
-| `simulated` | FEA or CFD result; includes mesh and convergence information |
-| `measured` | imported experimental value, with its file, row and uncertainty |
-| `validated` | a simulated value compared with a measured one, with the comparison inside the stated criteria |
-
-Records also store the study id, setup hash, solver and version, material record id and its source, flight
-condition and dataset id. When any of these change, the setup hash marks the record out of date.
-
-### Coordinate systems and flight quantities
-
-* Body axes: x forward, y right, z down (aircraft convention). Earth axes: north-east-down. CAD axes are mapped
-  to body axes by a user-set `BodyAxes` transform per study; no default orientation is assumed silently.
-* Attitude (roll φ, pitch θ, yaw ψ), flight-path angle γ, angle of attack α and sideslip β are separate
-  quantities. α and β are derived from the air-relative velocity (ground velocity − wind) expressed in body
-  axes, so pitch angle and angle of attack differ whenever the flight path is not level or wind blows.
+| Part | Modules | What it does |
+|---|---|---|
+| **Material Manager** | `materials/database.py`, `materials/library.py`; dialog `ui/material_manager.py` | material database with a source, scatter and estimated values marked per property; orthotropic data for printed polymers; compare, import and export; the user's own library in `~/.opencae2/materials.json` |
+| **Printed-part properties** | `manufacturing/print_settings.py`, `manufacturing/effective.py` | FDM print settings per body (`Study.print_settings`) and effective stiffness, density and strength from infill, pattern and shell fraction. `Session.effective_material` applies them. There is no dialog for them yet: they are set in the project data |
+| **Mesh Manager** | `geometry/analysis.py`, `meshing/intelligent.py`, `meshing/simplify.py`; dialog `ui/mesh_manager.py` | geometry analysis (wall thickness, curvature, holes, fillets, small edges); *Quick / Balanced / Validation* presets whose sizes come from the geometry and the flow conditions; memory and time budget; recorded, reversible defeaturing |
+| **Automatic convergence** | `postprocessing/convergence.py` (`run_auto`) | refines and re-solves a copy of the study until the monitored values settle, or a level or resource limit is reached |
 
 ## Extension points
 

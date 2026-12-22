@@ -124,8 +124,6 @@ def test_script_stops_at_the_first_error_unless_told_to_go_on(project, tmp_path)
 def test_check_motor_needs_no_name_with_one_motor_and_progress_is_thinned(tmp_path, capsys):
     """Conductor's walkthrough (2026-11-27): `check motor` failed without a name on a one-motor design, and the CLI
     printed one progress line per stored instant (100 lines for a 0.1 s motion run)."""
-    import shutil
-    from pathlib import Path
     from opencae import cli
     from opencae.engine.core import match_command
     from opencae.engine import load_commands

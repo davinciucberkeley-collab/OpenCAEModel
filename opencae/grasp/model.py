@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from pathlib import Path
 from typing import Optional
 
@@ -26,7 +25,6 @@ from . import linkage as L
 from . import pins as PN
 
 JAW_WORDS = ("thumb", "jaw", "palm", "fixed finger", "anvil")
-ROLLER_WORDS = ("roller", "wheel", "belt", "drum")
 
 
 # ------------------------------------------------------------------------------------------------ settings

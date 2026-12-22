@@ -19,7 +19,7 @@ from typing import Optional
 import numpy as np
 
 from opencae.engineering import catalog as C
-from opencae.engineering.quantities import ANALYTICAL, ESTIMATE, MISSING, SUPPLIER, TEST, USER, Q
+from opencae.engineering.quantities import ANALYTICAL, ESTIMATE, MISSING, SUPPLIER, USER, Q
 
 DATA = Path(__file__).resolve().parent.parent / "examples" / "k09l"
 

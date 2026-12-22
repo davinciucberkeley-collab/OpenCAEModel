@@ -5,7 +5,6 @@ import shutil as _shutil
 from pathlib import Path as _Path
 
 __version__ = "2.0.0"
-APP_NAME = "OpenCAE Studio 2.0"
 HOME_DIRNAME = ".opencae2"      # 2.0 keeps its own settings, logs and projects; 1.0 uses ~/.opencae
 
 

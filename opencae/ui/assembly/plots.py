@@ -255,7 +255,7 @@ class PlotsPanel(QWidget):
                 ax.set_ylim(lo - pad, hi + pad)
             ax.set_ylabel(f"{SHORT[key[0]]} ({key[1]})", fontsize=6.5, labelpad=2)
             if len(groups[key]) > 1 or key[0] in ("command",) or "zero within" in groups[key][0]["label"]:
-                leg = ax.legend(fontsize=6.5, loc="best", frameon=False, labelcolor=theme.FG)
+                ax.legend(fontsize=6.5, loc="best", frameon=False, labelcolor=theme.FG)
             self._cursors.append(ax.axvline(self._cursor_t, color=theme.ACCENT_2, linewidth=1.2))
         axes[-1].set_xlabel("time (s)", fontsize=8)
         fig.subplots_adjust(left=0.12, right=0.985, top=0.98, bottom=0.14 if len(keys) < 4 else 0.1, hspace=0.18)
