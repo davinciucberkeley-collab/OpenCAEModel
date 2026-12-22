@@ -91,7 +91,7 @@ def test_tracked_points_of_the_gripper(gripper):
 
 
 def test_fingertip_path_is_an_arc_about_the_pivot(gripper):
-    rep, res = gripper["rep_a"], gripper["res_a"]
+    rep = gripper["rep_a"]
     tip = pt(rep, "Left finger tip")
     pivot = np.array([-P, 0.0, 0.0])
     r = float(np.linalg.norm(np.asarray(tip["ref"]) - pivot))
@@ -264,10 +264,20 @@ def unmatched_numbers(rep, sentences=None):
     return bad
 
 
+def resolve_source(rep, source):
+    """The report value ``source`` names (a dotted path; ``limit_span`` is the width of a joint's limit range)."""
+    cur = rep
+    for part in source.split("."):
+        if part == "limit_span":
+            return cur["limit"][1] - cur["limit"][0]
+        cur = cur[int(part)] if isinstance(cur, list) else cur[part]
+    return cur
+
+
 def check_register(rep):
     """Every registered number equals the report field it names, and its text is that value to the digits shown."""
     for e in rep["explanation_numbers"]:
-        v = K.resolve_source(rep, e["source"])
+        v = resolve_source(rep, e["source"])
         assert v == pytest.approx(e["value"], rel=1e-9, abs=1e-12), e
         txt = e["text"].replace("−", "-")
         dec = len(txt.split(".")[1]) if "." in txt else 0

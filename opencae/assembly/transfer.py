@@ -69,11 +69,6 @@ class TransferRecord:
         return cls(**{k: v for k, v in d.items() if k in names})
 
 
-def get_transfer(study) -> Optional[TransferRecord]:
-    """The transfer record of a study (``None`` if it was not made by :func:`make_static_hold_study`)."""
-    return TransferRecord.from_dict(getattr(study, "transfer", None))
-
-
 def _vec(v) -> np.ndarray:
     return np.asarray(v, float).reshape(3)
 

@@ -78,7 +78,7 @@ def test_persistence_round_trip_and_project_switching(tmp_path):
     r.finish(j1, True, outputs={"elements": 12})
     j2 = r.create_job("/p/b.ocae", "structural", "Solve B", "bodyB")
     r.finish(j2, False, error="nope")
-    j3 = r.create_job("/p/a.ocae", "structural", "still running", "bodyA")   # never finished: not saved
+    r.create_job("/p/a.ocae", "structural", "still running", "bodyA")   # never finished: not saved
     lines = (a / "jobs.jsonl").read_text().strip().splitlines()
     assert len(lines) == 1 and json.loads(lines[0])["title"] == "Mesh A"
     assert (b / "jobs.jsonl").exists()

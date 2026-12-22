@@ -94,7 +94,7 @@ def test_laminar_pipe_flow_end_to_end(session, tmp_path):
     momentum-flux factor 4/3)."""
     from opencae.postprocessing.sampling import sample_line
     s = session
-    b = _pipe(s)
+    _pipe(s)
     m = s.generate_mesh()
     assert m.source == "openfoam" and m.meta["check"]["ok"]
     issues, _ = s.validate()

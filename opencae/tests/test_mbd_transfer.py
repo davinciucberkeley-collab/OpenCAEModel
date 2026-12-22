@@ -18,8 +18,8 @@ pytest.importorskip("mujoco", reason="MuJoCo is not installed (python -m pip ins
 
 from opencae.app.session import Session
 from opencae.assembly import get_mbd
-from opencae.assembly.transfer import (STATIC_HOLD_NOTE, TransferError, TransferRecord, get_transfer,
-                                       make_static_hold_study, transfer_summary)
+from opencae.assembly.transfer import (STATIC_HOLD_NOTE, TransferError, TransferRecord, make_static_hold_study,
+                                       transfer_summary)
 from opencae.drone.runlock import solver_lock
 from opencae.examples.mbd_examples import GRIPPER as G
 from opencae.examples.mbd_examples import build_gripper
@@ -155,7 +155,7 @@ def test_save_and_reopen_keeps_the_record(session, run_c, tmp_path):
     s2 = Session()
     s2.open(path)
     st2 = s2.project.study_by_id(st.id)
-    rec2 = get_transfer(st2)
+    rec2 = TransferRecord.from_dict(st2.transfer)
     assert isinstance(rec2, TransferRecord) and rec2 == rec
     assert st2.loads[0].params["magnitude"] == pytest.approx(F, rel=1e-9)
     assert "Static-hold" in st2.notes

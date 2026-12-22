@@ -43,8 +43,6 @@ def quad_aircraft(arm_len=110.0):
     add("battery", "battery", box((-25, -12, 10), (25, 12, 22)))
     for i, (sx, sy) in enumerate([(1, 1), (-1, 1), (-1, -1), (1, -1)]):
         c = arm_len / math.sqrt(2)
-        lo = [min(0, sx * c), min(0, sy * c) - 4, -2]
-        hi = [max(0, sx * c), max(0, sy * c) + 4, 6]
         # an arm along the diagonal is awkward as a box: use an x-aligned box then rotate
         P, Tr = box((0, -5, -2.5), (arm_len, 5, 2.5))
         ang = math.atan2(sy, sx)

@@ -78,20 +78,19 @@ def test_motor_degradation_warns(model):
 
 
 def test_yaw_torque_sign(model):
-    mx = fs.mixer_matrix(model)
-    spin = mx["spin"]  # +1 for props CCW seen from the nose (reaction torque along +x body)
-    assert [("CCW" in n) for n in mx["motors"]] == [s > 0 for s in spin]
-    W = calcs.mass_properties(model)["weight"].value
-    T = np.linalg.solve(mx["B"], [W, 0.05, 0.0, 0.0])  # positive M_x command (hover yaw)
-    assert np.all(T[spin > 0] > T[spin < 0])  # CCW props work harder
     pl = fs._Plant(model, dict(fs.COMMON))
+    spin = pl.spin  # +1 for props CCW seen from the nose (reaction torque along +x body)
+    assert [("CCW" in n) for n in pl.motor_names] == [s > 0 for s in spin]
+    W = calcs.mass_properties(model)["weight"].value
+    T = np.linalg.solve(pl.B, [W, 0.05, 0.0, 0.0])  # positive M_x command (hover yaw)
+    assert np.all(T[spin > 0] > T[spin < 0])  # CCW props work harder
     u = pl.throttle_for(T, np.zeros(4), np.full(4, 80.0), pl.v_full)
     r = fs.simulate(model, "hover", duration=0.6, open_loop_throttle=u.tolist(), aero=False, ground=False,
                     log_every=5)
     w = r.omega[-1]
     assert w[0] > 0.05 and abs(w[0]) > 3 * max(abs(w[1]), abs(w[2]))
     # the opposite command turns the other way
-    T2 = np.linalg.solve(mx["B"], [W, -0.05, 0.0, 0.0])
+    T2 = np.linalg.solve(pl.B, [W, -0.05, 0.0, 0.0])
     u2 = pl.throttle_for(T2, np.zeros(4), np.full(4, 80.0), pl.v_full)
     r2 = fs.simulate(model, "hover", duration=0.6, open_loop_throttle=u2.tolist(), aero=False, ground=False,
                      log_every=5)

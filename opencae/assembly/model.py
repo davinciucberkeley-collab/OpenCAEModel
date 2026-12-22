@@ -346,8 +346,6 @@ class ThrustModel:
         return cls(**_pick(cls, d))
 
 
-# Evidence of a motor rating value (AGENTS.md: a requirement passes only on measured or datasheet evidence).
-MOTOR_VALUE_STATUS = ("datasheet", "measured", "estimate", "assumed", "user", "missing")
 MOTOR_RATING_FIELDS = ("stall_torque_Nm", "no_load_speed_rpm", "rated_torque_Nm", "gear_ratio", "efficiency",
                        "rotor_inertia_kgm2")
 

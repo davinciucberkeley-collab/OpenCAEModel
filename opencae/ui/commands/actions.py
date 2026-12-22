@@ -636,7 +636,6 @@ class Actions:
         win, c = self.win, self.c
         if win.proc is None:
             return False
-        reg = self.reg
         cur = None
         for kind in ("solve", "mesh", "convergence"):
             j = self.ext._cur.get(kind) if self.ext is not None else None

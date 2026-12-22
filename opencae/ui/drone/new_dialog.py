@@ -369,7 +369,7 @@ class NewDroneDialog(QWizard):
         if mat in MATERIALS and isinstance(spec.get("materials"), dict):
             key, rho, e, nu, sy = MATERIALS[mat]
             mats = spec["materials"]
-            base = mats.pop("my_material", {})
+            mats.pop("my_material", {})
             mats[key] = {"density_kg_m3": rho, "youngs_modulus_gpa": e, "poisson": nu, "yield_strength_mpa": sy,
                          "status": "estimate",
                          "source": "typical value for " + mat + ", not a datasheet; replace with your supplier's"}

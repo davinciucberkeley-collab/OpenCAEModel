@@ -111,11 +111,3 @@ def get_unit_system(key: str) -> UnitSystem:
         return UNIT_SYSTEMS[key]
     except KeyError as exc:  # pragma: no cover - defensive
         raise ValueError(f"Unknown unit system '{key}'. Valid: {sorted(UNIT_SYSTEMS)}") from exc
-
-
-def check_consistency(us: UnitSystem) -> bool:
-    """Verify F = m a consistency: stress*length^2 (force) == density*length^3*accel."""
-    # 1 N expressed in the system must be 1 (force unit is N for both systems)
-    force_from_stress = us.stress_from_si * us.length_from_si ** 2  # N -> system force
-    force_from_inertia = us.density_from_si * us.length_from_si ** 3 * us.accel_from_si
-    return abs(force_from_stress - 1.0) < 1e-12 and abs(force_from_inertia - 1.0) < 1e-12

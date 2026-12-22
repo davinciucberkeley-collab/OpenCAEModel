@@ -227,7 +227,7 @@ def test_thermal_and_modal_results_survive_save_and_reopen(session, tmp_path):
     s.project.loads = [Load("heat_flux", [f["xL"]], {"magnitude": 1e4}, name="q")]
     s.generate_mesh()
     rs = _solve(s)
-    md = s.new_study("modes", "modal")
+    s.new_study("modes", "modal")
     s.project.constraints = [Constraint("fixed", [f["x0"]], name="fix")]
     s.generate_mesh()
     rm = _solve(s)
