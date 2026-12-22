@@ -165,7 +165,7 @@ def test_torque_available_exact():
 
 # --------------------------------------------------------------------------------------------- example + runs
 pytest.importorskip("mujoco", reason="MuJoCo is not installed: motion runs are unavailable")
-from opencae.mbd import MBDResult, run_study  # noqa: E402
+from opencae.mbd import run_study  # noqa: E402
 
 
 @pytest.fixture(scope="module")

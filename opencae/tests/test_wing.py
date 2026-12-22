@@ -2,7 +2,6 @@
 curved quadratic elements, and the external-flow domain with a symmetry plane at the root."""
 from pathlib import Path
 
-import numpy as np
 import pytest
 
 from opencae.app.session import Session

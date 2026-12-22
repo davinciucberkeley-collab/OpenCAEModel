@@ -2,7 +2,6 @@
 2-D mode that OpenFOAM does not offer yet. (The solver runs against exact laminar solutions are in test_openfoam.py.)"""
 import json
 
-import pytest
 
 from opencae.app.session import Session
 from opencae.geometry.references import find_planar_face, make_ref

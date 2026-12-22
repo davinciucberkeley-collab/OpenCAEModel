@@ -1,7 +1,6 @@
 """Generic drone solvers: structure (CalculiX), CFD (OpenFOAM, whole aircraft), hover flight simulation."""
 from __future__ import annotations
 
-import copy
 import math
 import shutil
 from pathlib import Path

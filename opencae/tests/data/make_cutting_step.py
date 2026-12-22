@@ -8,10 +8,7 @@ from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopAbs import TopAbs_EDGE
 from OCP.TopoDS import TopoDS
-from OCP.BRep import BRep_Tool
-from OCP.STEPControl import STEPControl_Writer, STEPControl_AsIs
-from OCP.TopoDS import TopoDS_Compound
-from OCP.BRep import BRep_Builder
+from OCP.STEPControl import STEPControl_AsIs
 out = sys.argv[1]
 W, H, B = 3.0, 1.0, 1.0
 work = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), W, H, B).Shape()

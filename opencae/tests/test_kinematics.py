@@ -27,7 +27,7 @@ from opencae.app.session import Session
 from opencae.examples.mbd_examples import DRONE, GRIPPER as G, gripper_gap_mm
 from opencae.hub import motion as HM
 from opencae.mbd import kinematics as K
-from opencae.mbd import MBDResult, run_study
+from opencae.mbd import run_study
 
 REPO = Path(__file__).resolve().parents[2]
 EXAMPLES = REPO / "opencae" / "examples"

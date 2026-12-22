@@ -1,7 +1,6 @@
 """Assumptions: auto / ask / off, the ledger in replies and in the saved project, change / confirm / clear,
 conditional labels, and the migration of a schema v3 project."""
 import json
-import shutil
 from pathlib import Path
 
 import pytest

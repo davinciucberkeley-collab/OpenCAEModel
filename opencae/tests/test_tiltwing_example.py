@@ -1,7 +1,6 @@
 """Tilt-wing VTOL example: inputs taken from the Tilt-Wing Designer are used consistently (geometry,
 load collection, beam reference), and the session no longer leaks temporary folders."""
 import math
-from pathlib import Path
 
 import numpy as np
 import pytest

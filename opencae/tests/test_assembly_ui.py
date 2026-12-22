@@ -8,7 +8,6 @@ not added it yet.
 import gc
 import math
 import os
-import shutil
 import time
 from pathlib import Path
 
@@ -24,7 +23,6 @@ from PySide6.QtWidgets import QApplication, QLabel, QMessageBox  # noqa: E402
 from opencae.assembly import get_mbd  # noqa: E402
 from opencae.examples.mbd_examples import GRIPPER as G  # noqa: E402
 from opencae.mbd import pose_transforms  # noqa: E402
-from opencae.ui import theme  # noqa: E402
 from opencae.ui.theme import apply_theme  # noqa: E402
 
 pytestmark = pytest.mark.gui

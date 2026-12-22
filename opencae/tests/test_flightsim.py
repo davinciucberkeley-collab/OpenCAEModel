@@ -1,5 +1,4 @@
 """Tests of the reduced-order K09-L flight simulation (opencae.engineering.flightsim)."""
-import math
 
 import numpy as np
 import pytest

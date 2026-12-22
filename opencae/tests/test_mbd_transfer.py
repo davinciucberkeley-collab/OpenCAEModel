@@ -10,7 +10,6 @@ deflection; the clamped root restrains the cross-section warping / Poisson contr
 stiffens the root region by a few percent of the deflection. The FE tip deflection (mean u_x of the nodes of the
 load face) is therefore expected slightly BELOW the hand calculation; the tolerance is 5 %.
 """
-import math
 
 import numpy as np
 import pytest
