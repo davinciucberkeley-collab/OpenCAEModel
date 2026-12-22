@@ -179,7 +179,7 @@ changes no system setting.
 Open PowerShell and run:
 
 ```powershell
-cd E:\Calculix\OpenCAE-Studio-0.1.0
+cd E:\Calculix\OpenCAE-Studio-2.0
 conda activate qt_test
 .\launch_opencae.bat
 ```

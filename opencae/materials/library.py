@@ -6,7 +6,7 @@ typical handbook figures) intended for demonstration only. They are flagged
 against certified data for their specific alloy, temper and product form
 before using results for engineering decisions.
 
-A user library is stored as JSON in ``~/.opencae/materials.json``.
+A user library is stored as JSON in ``~/.opencae2/materials.json``.
 """
 from __future__ import annotations
 

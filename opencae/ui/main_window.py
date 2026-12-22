@@ -1444,7 +1444,7 @@ class MainWindow(QMainWindow):
         self._embed(self._k09l)
 
     def cmd_k09l_monitor(self) -> None:
-        """Open the K09-L Design Monitor (the user's study in ~/.opencae, seeded from the bundled study)."""
+        """Open the K09-L Design Monitor (the user's study in ~/.opencae2, seeded from the bundled study)."""
         from opencae.ui.platform.monitor import MonitorWindow
         if getattr(self, "_k09l_monitor", None) is None:
             self._k09l_monitor = MonitorWindow()
@@ -1452,7 +1452,7 @@ class MainWindow(QMainWindow):
 
     def cmd_example_tiltwing(self) -> None:
         """Open the solved tilt-wing VTOL example. The bundled copy stays untouched: it is copied once into
-        the user's OpenCAE folder (~/.opencae/examples) and opened from there."""
+        the user's OpenCAE folder (~/.opencae2/examples) and opened from there."""
         from opencae.examples.tiltwing import example_copy
         if not self._confirm_discard():
             return

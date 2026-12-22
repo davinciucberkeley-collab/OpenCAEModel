@@ -454,7 +454,7 @@ def build_site(study: Optional[ST.Study] = None, out: Path = DEFAULT_OUT, varian
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--study", default=None, help="study file (default: your ~/.opencae study, or the bundled one)")
+    ap.add_argument("--study", default=None, help="study file (default: your ~/.opencae2 study, or the bundled one)")
     ap.add_argument("--variant", default=None, help="variant name (default: Revision B)")
     ap.add_argument("--out", default=str(DEFAULT_OUT))
     a = ap.parse_args(argv)

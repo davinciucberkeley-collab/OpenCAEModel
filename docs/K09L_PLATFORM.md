@@ -256,7 +256,7 @@ parameters (requirements R1–R12, gates G1–G6, 25 key metrics, the five heavy
 robustness cases), so variants are directly comparable.
 
 Start it: `python -m opencae.app.main --example k09l-monitor`, **Monitor** in the OpenCAE main window, or
-**Design monitor** in the platform toolbar. It opens the user's study `~/.opencae/k09l_study.json` (created from
+**Design monitor** in the platform toolbar. It opens the user's study `~/.opencae2/k09l_study.json` (created from
 the bundled `opencae/examples/k09l/k09l_study.json`: A, B and example variant C, with all solver runs and
 robustness cases).
 
@@ -284,7 +284,7 @@ one variant. It has three pages: **Overview** (verdict, key numbers, analysis ca
 with the critical region and the failure parameter of each analysis, a clickable 3D aircraft and a value probe)
 and **Audit** (requirements, gates, solver runs, estimated inputs, metrics, test matrix). You can build it from
 **Build website** in the Design Monitor (Ctrl+B), with `python -m opencae.web.build`, or as part of
-`build_study`, which writes the bundled copy to `opencae/examples/k09l/website/`. The data comes only from
+`build_study`. The site is written to `~/.opencae2/k09l_website` and is not shipped with the application. The data comes only from
 recorded solver runs. An analysis that is not current for the variant appears as "not run" or "out of date".
 It is never shown with an older result.
 

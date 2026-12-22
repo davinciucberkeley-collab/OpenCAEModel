@@ -1,4 +1,4 @@
-"""Persistent user settings (JSON in ~/.opencae/settings.json).
+"""Persistent user settings (JSON in ~/.opencae2/settings.json).
 
 Used by the GUI, the command line and the Windows launcher alike, so a solver
 path configured once in Tools > Settings is found everywhere. Nothing here

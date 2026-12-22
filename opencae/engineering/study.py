@@ -234,7 +234,7 @@ class Study:
 
     @classmethod
     def open_default(cls) -> "Study":
-        """The user's study (~/.opencae/k09l_study.json); created from the bundled seed the first time."""
+        """The user's study (~/.opencae2/k09l_study.json); created from the bundled seed the first time."""
         if not USER_STUDY.exists():
             USER_STUDY.parent.mkdir(parents=True, exist_ok=True)
             if SEED.exists():

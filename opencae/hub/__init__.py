@@ -15,7 +15,7 @@ from pathlib import Path
 
 
 def home() -> Path:
-    """``$OPENCAE_HOME`` or ``~/.opencae`` (the same rule as the rest of the application)."""
+    """``$OPENCAE_HOME`` or ``~/.opencae2`` (the same rule as the rest of the application)."""
     return Path(os.environ.get("OPENCAE_HOME") or (Path.home() / ".opencae"))
 
 

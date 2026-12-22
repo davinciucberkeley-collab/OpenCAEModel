@@ -96,7 +96,7 @@ def projects_home() -> Path:
 
 
 def copy_example(key: str) -> Path:
-    """Copy a bundled example to ~/.opencae/projects/<key> once (the package folder is never written to)."""
+    """Copy a bundled example to ~/.opencae2/projects/<key> once (the package folder is never written to)."""
     src, dst = examples_root() / key, projects_home() / key
     if not src.exists():
         raise FileNotFoundError(f"example not found: {src}")
